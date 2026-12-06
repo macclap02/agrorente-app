@@ -20,6 +20,7 @@ const CultureDetailPage = React.lazy(() => import('./pages/Cultures').then(modul
 const Simulator = React.lazy(() => import('./pages/Simulator'));
 const Directory = React.lazy(() => import('./pages/Directory'));
 const Articles = React.lazy(() => import('./pages/Articles'));
+const ArticleDetail = React.lazy(() => import('./pages/ArticleDetail'));
 const Premium = React.lazy(() => import('./pages/Premium'));
 const LoginForm = React.lazy(() => import('./components/auth/LoginForm'));
 const SignupForm = React.lazy(() => import('./components/auth/SignupForm'));
@@ -104,7 +105,7 @@ const AppContent = () => {
             <Route path="/directory/register" element={<RegisterOrganization />} />
             <Route path="/directory/:id" element={<OrganizationDetail />} />
             <Route path="/articles" element={<Articles />} />
-            <Route path="/articles/:id" element={<Articles />} />
+            <Route path="/articles/:id" element={<ArticleDetail />} />
             <Route path="/simulations" element={<AuthGuard><SimulationsHistory /></AuthGuard>} />
             <Route path="/profile" element={<AuthGuard><Profile /></AuthGuard>} />
             <Route path="/premium" element={<Premium />} />
