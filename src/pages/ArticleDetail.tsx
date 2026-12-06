@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Clock,
   Crown,
+  FlaskConical,
   List,
   Loader2,
   Lock as LockIcon,
@@ -22,7 +23,7 @@ import { articleService, Article } from '../services/articleService';
 import { useAuth } from '../context/AuthContext';
 import WatermarkedContent from '../components/articles/WatermarkedContent';
 import ArticleCard from '../components/articles/ArticleCard';
-import { accessBadgeLabel, hasArticleAccess } from '../utils/articleAccess';
+import { accessBadgeLabel, getEvidenceMeta, hasArticleAccess } from '../utils/articleAccess';
 
 type ArticleMeta = Omit<Article, 'content'>;
 
@@ -225,6 +226,7 @@ const ArticleDetail: React.FC = () => {
   }
 
   const badge = accessBadgeLabel(article.access_level);
+  const evidence = getEvidenceMeta(article);
 
   const tocList = (
     <ul className="space-y-1">
@@ -284,6 +286,13 @@ const ArticleDetail: React.FC = () => {
                 <Crown className="h-3 w-3" /> {badge}
               </span>
             )}
+            {evidence && (
+              <span
+                className={`text-[11px] font-black px-3 py-1 rounded-full uppercase flex items-center gap-1.5 ${evidence.pillClass}`}
+              >
+                <FlaskConical className="h-3 w-3" /> {evidence.label}
+              </span>
+            )}
             {article.categories.map((c) => (
               <Link
                 key={c}
@@ -321,6 +330,20 @@ const ArticleDetail: React.FC = () => {
             </button>
           </div>
         </header>
+
+        {/* Encadré de transparence pour les dossiers exploratoires / études en cours */}
+        {evidence && (
+          <div
+            role="note"
+            className={`mt-6 max-w-3xl rounded-2xl border p-4 md:p-5 flex items-start gap-3.5 text-sm leading-relaxed ${evidence.bannerClass}`}
+          >
+            <FlaskConical className="h-5 w-5 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-black uppercase text-xs tracking-wider mb-1">{evidence.label}</p>
+              <p className="opacity-90">{evidence.notice}</p>
+            </div>
+          </div>
+        )}
 
         {/* Visuel */}
         <div className="mt-8 rounded-3xl overflow-hidden aspect-[16/9] md:aspect-[21/9] bg-slate-100 dark:bg-slate-800 shadow-lg">

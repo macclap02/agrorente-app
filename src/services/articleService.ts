@@ -14,9 +14,20 @@ export interface Article {
   date: string;
   access_level: 'free' | 'standard' | 'premium';
   is_experimental: boolean;
+  evidence_level: 'validated' | 'ongoing_study' | 'experimental';
   relatedCropId?: string;
   created_at?: string;
 }
+
+const resolveEvidenceLevel = (
+  level?: string,
+  isExperimental?: boolean
+): Article['evidence_level'] => {
+  if (level === 'ongoing_study' || level === 'experimental' || level === 'validated') {
+    return level;
+  }
+  return isExperimental ? 'experimental' : 'validated';
+};
 
 const mapLocalArticle = (a: (typeof localArticles)[number]): Omit<Article, 'content'> => ({
   id: a.id,
@@ -28,7 +39,8 @@ const mapLocalArticle = (a: (typeof localArticles)[number]): Omit<Article, 'cont
   author: a.author,
   date: a.date,
   access_level: a.accessLevel || (a.isPremium ? 'premium' : 'free'),
-  is_experimental: false,
+  is_experimental: Boolean(a.isExperimental),
+  evidence_level: resolveEvidenceLevel(a.evidenceLevel, a.isExperimental),
   relatedCropId: a.relatedCropId,
 });
 
@@ -60,6 +72,7 @@ export const articleService = {
         date: record.date || '',
         access_level: record.access_level || 'free',
         is_experimental: Boolean(record.is_experimental),
+        evidence_level: resolveEvidenceLevel(record.evidence_level, Boolean(record.is_experimental)),
       }));
 
       const merged = [...localFormatted];
@@ -113,6 +126,7 @@ export const articleService = {
         date: record.date || '',
         access_level: record.access_level || 'free',
         is_experimental: Boolean(record.is_experimental),
+        evidence_level: resolveEvidenceLevel(record.evidence_level, Boolean(record.is_experimental)),
       };
     }
 

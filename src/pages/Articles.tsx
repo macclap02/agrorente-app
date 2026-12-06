@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, BookOpen, Clock, Crown, Lock as LockIcon, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Crown, FlaskConical, Lock as LockIcon, Search, X } from 'lucide-react';
 import { articleService, Article } from '../services/articleService';
 import { useAuth } from '../context/AuthContext';
 import ArticleCard from '../components/articles/ArticleCard';
-import { accessBadgeLabel, hasArticleAccess } from '../utils/articleAccess';
+import { accessBadgeLabel, hasArticleAccess, isExploratoryArticle } from '../utils/articleAccess';
 
 type ArticleMeta = Omit<Article, 'content'>;
+
+const LAB_CATEGORY = 'Labo & Pistes';
 
 const Articles: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -35,10 +37,11 @@ const Articles: React.FC = () => {
     };
   }, []);
 
-  const categories = useMemo(
-    () => ['Tous', ...Array.from(new Set(articles.flatMap((a) => a.categories)))],
-    [articles]
-  );
+  const categories = useMemo(() => {
+    const base = Array.from(new Set(articles.flatMap((a) => a.categories)));
+    const hasLab = articles.some((a) => isExploratoryArticle(a));
+    return ['Tous', ...base, ...(hasLab ? [LAB_CATEGORY] : [])];
+  }, [articles]);
 
   const handleSelectCategory = (cat: string) => {
     if (cat === 'Tous') {
@@ -51,7 +54,12 @@ const Articles: React.FC = () => {
   const filteredArticles = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
     return articles.filter((a) => {
-      const matchesCat = activeCategory === 'Tous' || a.categories.includes(activeCategory);
+      const matchesCat =
+        activeCategory === 'Tous'
+          ? true
+          : activeCategory === LAB_CATEGORY
+            ? isExploratoryArticle(a)
+            : a.categories.includes(activeCategory);
       const matchesQuery =
         !needle ||
         a.title.toLowerCase().includes(needle) ||
@@ -62,17 +70,27 @@ const Articles: React.FC = () => {
     });
   }, [articles, activeCategory, searchQuery]);
 
+  // Séparation des dossiers validés vs pistes exploratoires pour la vue Hub non filtrée
+  const validatedArticles = useMemo(
+    () => filteredArticles.filter((a) => !isExploratoryArticle(a)),
+    [filteredArticles]
+  );
+  const exploratoryArticles = useMemo(
+    () => filteredArticles.filter((a) => isExploratoryArticle(a)),
+    [filteredArticles]
+  );
+
   // Regroupement par thème principal (sans doublon) pour la vue Hub non filtrée
   const themedSections = useMemo(() => {
     const map = new Map<string, ArticleMeta[]>();
-    filteredArticles.slice(1).forEach((article) => {
+    validatedArticles.slice(1).forEach((article) => {
       const theme = article.categories[0] || 'Autres dossiers';
       const list = map.get(theme) || [];
       list.push(article);
       map.set(theme, list);
     });
     return Array.from(map.entries());
-  }, [filteredArticles]);
+  }, [validatedArticles]);
 
   // Redirection douce des anciens liens ?id=xxx vers la page dédiée /articles/xxx
   if (legacyId) {
@@ -94,7 +112,7 @@ const Articles: React.FC = () => {
   }
 
   const isFiltered = searchQuery.trim() !== '' || activeCategory !== 'Tous';
-  const featuredArticle = !isFiltered ? filteredArticles[0] : null;
+  const featuredArticle = !isFiltered ? validatedArticles[0] || filteredArticles[0] : null;
   const featuredBadge = featuredArticle ? accessBadgeLabel(featuredArticle.access_level) : null;
   const featuredLocked = featuredArticle ? !hasArticleAccess(featuredArticle, user) : false;
 
@@ -303,6 +321,35 @@ const Articles: React.FC = () => {
             </div>
           </section>
         ))}
+
+      {/* Rayon séparé : Labo & Pistes à creuser */}
+      {!isFiltered && exploratoryArticles.length > 0 && (
+        <section className="space-y-5 pt-4">
+          <div className="flex items-center gap-4">
+            <h2 className="text-xs font-black text-purple-600 dark:text-purple-400 uppercase tracking-[0.25em] inline-flex items-center gap-2">
+              <FlaskConical className="h-4 w-4" />
+              Labo & Pistes à creuser
+            </h2>
+            <div className="h-px flex-1 bg-purple-200/70 dark:bg-purple-900/50" />
+            <button
+              type="button"
+              onClick={() => handleSelectCategory(LAB_CATEGORY)}
+              className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline inline-flex items-center gap-1 shrink-0"
+            >
+              Tout voir <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-2xl">
+            Veille scientifique, précautions toxicologiques et pratiques alternatives en cours d'évaluation. Distincts
+            des itinéraires techniques validés sur le terrain.
+          </p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {exploratoryArticles.map((article) => (
+              <ArticleCard key={article.id} article={article} locked={!hasArticleAccess(article, user)} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

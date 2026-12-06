@@ -14,6 +14,8 @@ export interface Article {
   isPremium: boolean;
   accessLevel: 'free' | 'standard' | 'premium';
   relatedCropId?: string;
+  isExperimental?: boolean;
+  evidenceLevel?: 'validated' | 'ongoing_study' | 'experimental';
 }
 
 /**
@@ -102,6 +104,8 @@ export const articles: Article[] = [
     categories: ["Biocontrôle & Santé", "Agroécologie & Sols"],
     isPremium: false,
     accessLevel: 'free',
+    isExperimental: true,
+    evidenceLevel: 'ongoing_study',
   },
   {
     id: 'heritagefabrech',
@@ -128,6 +132,63 @@ export const articles: Article[] = [
     categories: ["Agroécologie & Sols", "Amendements"],
     isPremium: false,
     accessLevel: 'free',
+  },
+  {
+    id: 'goutteagouttesolaire',
+    title: "Goutte-à-Goutte Solaire : Rentabilité en Contre-Saison",
+    excerpt: "Coûts réels pour 0,5 à 1 hectare, erreurs à éviter (filtration, réservoir tampon) et délai d'amortissement sur les cultures maraîchères.",
+    content: "Contenu chargé depuis le support local.",
+    author: "Comité Technique AgroRente",
+    date: "06 Déc 2026",
+    readTime: "4 min",
+    imageUrl: resolveAssetUrl("/assets/articles/article_goutte_a_goutte.jpg"),
+    categories: ["Eau & Irrigation", "Rentabilité & Marchés"],
+    isPremium: false,
+    accessLevel: 'free',
+    relatedCropId: 'tomate-contre-saison',
+  },
+  {
+    id: 'fermeintegreesynergie',
+    title: "Ferme Intégrée : Associer Pisciculture, Maraîchage et Volaille",
+    excerpt: "Comment réduire jusqu'à 25 % la facture d'intrants et d'aliments en bouclant les flux d'eau, de fumure et de protéines sur 2 hectares.",
+    content: "Contenu chargé depuis le support local.",
+    author: "Comité Agronomique AgroRente",
+    date: "06 Déc 2026",
+    readTime: "4 min",
+    imageUrl: resolveAssetUrl("/assets/articles/article_ferme_integree.jpg"),
+    categories: ["Polyculture & Synergies", "Techniques Culturales"],
+    isPremium: false,
+    accessLevel: 'free',
+    relatedCropId: 'poisson_chat',
+  },
+  {
+    id: 'intercalaireverger',
+    title: "Cultures Intercalaires sous Jeunes Vergers : Du Cash dès l'An 1",
+    excerpt: "Comment valoriser les interlignes d'anacarde, cacao ou avocat avec du soja, du niébé ou du plantain pour autofinancer l'entretien des 3 premières années.",
+    content: "Contenu chargé depuis le support local.",
+    author: "Comité Agronomique AgroRente",
+    date: "06 Déc 2026",
+    readTime: "3 min",
+    imageUrl: resolveAssetUrl("/assets/articles/article_intercalaire.jpg"),
+    categories: ["Polyculture & Synergies", "Rentabilité & Marchés"],
+    isPremium: true,
+    accessLevel: 'standard',
+    relatedCropId: 'anacarde_benin',
+  },
+  {
+    id: 'electroculturebilan',
+    title: "Électroculture : Que Disent Réellement les Essais Comparatifs ?",
+    excerpt: "Analyse critique des antennes en cuivre et bobines : état des essais scientifiques, biais observés et protocole pour tester sans risquer sa campagne.",
+    content: "Contenu chargé depuis le support local.",
+    author: "Veille Critique AgroRente",
+    date: "06 Déc 2026",
+    readTime: "3 min",
+    imageUrl: resolveAssetUrl("/assets/articles/article_electroculture.jpg"),
+    categories: ["Biocontrôle & Santé", "Agroécologie & Sols"],
+    isPremium: false,
+    accessLevel: 'free',
+    isExperimental: true,
+    evidenceLevel: 'experimental',
   },
 ];
 

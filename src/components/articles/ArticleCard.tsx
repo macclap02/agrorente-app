@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Clock, Crown, Lock as LockIcon } from 'lucide-react';
+import { ArrowRight, Clock, Crown, FlaskConical, Lock as LockIcon } from 'lucide-react';
 import type { Article } from '../../services/articleService';
-import { accessBadgeLabel } from '../../utils/articleAccess';
+import { accessBadgeLabel, getEvidenceMeta } from '../../utils/articleAccess';
 
 interface ArticleCardProps {
   article: Omit<Article, 'content'>;
@@ -15,6 +15,7 @@ interface ArticleCardProps {
  */
 const ArticleCard: React.FC<ArticleCardProps> = ({ article, locked = false }) => {
   const badge = accessBadgeLabel(article.access_level);
+  const evidence = getEvidenceMeta(article);
 
   return (
     <Link
@@ -33,6 +34,14 @@ const ArticleCard: React.FC<ArticleCardProps> = ({ article, locked = false }) =>
           <span className="absolute top-3 left-3 bg-slate-900/85 backdrop-blur-md text-amber-300 text-[11px] font-black uppercase px-2.5 py-1 rounded-lg flex items-center gap-1">
             <Crown className="h-3 w-3" />
             {badge}
+          </span>
+        )}
+        {evidence && (
+          <span
+            className={`absolute top-3 right-3 backdrop-blur-md text-[11px] font-black uppercase px-2.5 py-1 rounded-lg flex items-center gap-1 ${evidence.pillClass}`}
+          >
+            <FlaskConical className="h-3 w-3" />
+            {evidence.label}
           </span>
         )}
       </div>

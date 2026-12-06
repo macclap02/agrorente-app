@@ -4,7 +4,7 @@ import { resolveAssetUrl } from '../utils/assetsUrl';
  * Map unifiée de toutes les images de spéculations (format WebP optimisé).
  * Compatible automatiquement avec Vercel (/assets/crops/*) et GitHub/jsDelivr via VITE_ASSETS_BASE_URL.
  */
-const img = (file: string) => resolveAssetUrl(`/assets/crops/${file}`);
+const img = (file: string) => resolveAssetUrl(`/assets/crops/${encodeURIComponent(file)}`);
 
 const cropImages: Record<string, string> = {
   // ── Céréales & Légumineuses ──
@@ -15,7 +15,9 @@ const cropImages: Record<string, string> = {
   fonio: img('fonio.webp'),
   soja: img('soja.webp'),
   niebe: img('niebe.webp'),
+  arachide: img('Arachide-.png'),
   pois_angole: img('pois_angole.webp'),
+  pois_chiche: img('pois chiche.jpg'),
   sesame: img('sesame.webp'),
   coton: img('coton.webp'),
   ble_tropical: img('mais.webp'),
@@ -36,6 +38,11 @@ const cropImages: Record<string, string> = {
   mangue: img('mangue.webp'),
   'mangue-contre-saison': img('mangue.webp'),
   banane: img('banane.webp'),
+  banane_plantain: img('banane plantain.webp'),
+  papaye_solo: img('papaye solo.jpg'),
+  cacao: img('cacao.jpg'),
+  cafe: img('cafe.jpg'),
+  hevea: img('hevea.jpg'),
   avocat: img('avocat.webp'),
   fraise: img('fraise.webp'),
   raisin: img('raisin.webp'),
@@ -57,6 +64,8 @@ const cropImages: Record<string, string> = {
   gombo: img('gombo.webp'),
   piment: img('piment.webp'),
   melon_charentais: img('melon_charentais.webp'),
+  pasteque: img('pasteque-.jpg'),
+  aubergine_africaine: img('aubergine africaine.webp'),
   amarante: img('amarante.webp'),
   grande_morelle: img('grande_morelle.webp'),
   ndole: img('ndole.webp'),
@@ -72,6 +81,7 @@ const cropImages: Record<string, string> = {
   'poivre de selim': img('poivre_de_selim.webp'),
   poivredeguinee: img('poivredeguinee.webp'),
   'poivredeguinée': img('poivredeguinee.webp'),
+  poivre_noir: img('poivre-noir.webp'),
   njansan: img('njansan.webp'),
 
   // ── Plantes à vertus / alternatives ──
@@ -87,9 +97,14 @@ const cropImages: Record<string, string> = {
   // ── Élevage - Volailles ──
   poulet: img('poulet_chair.webp'),
   poulet_chair: img('poulet_chair.webp'),
+  poules_pondeuses: img('poules_pondeuses.jpg'),
   pintade: img('pintade.webp'),
   canard: img('canard.webp'),
   dinde: img('dinde.webp'),
+  porciculture: img('porciculture.jpg'),
+  cuniculture: img('cuniculture.jpg'),
+  heliciculture: img('Héliciculture.jpg'),
+  mouches_soldats_noires: img('mouches soldats noires.jpg'),
 
   // ── Élevage - Ruminants ──
   mouton: img('mouton.webp'),

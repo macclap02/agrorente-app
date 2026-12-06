@@ -1,4 +1,5 @@
 import cropImages from "./cropImages";
+import { continentalCrops } from "./continentalCrops";
 
 export interface Crop {
   id: string;
@@ -2978,7 +2979,8 @@ export const crops = [
         description: "Les fientes de volaille servent de fertilisant pour la production phytoplanctonique des étangs (économie d'aliment 30-40%)"
       }
     ]
-  }
+  },
+  ...continentalCrops
 ].filter(crop => {
   if (!validateCrop(crop)) {
     console.warn(`Culture ${crop.name} ignorée car incomplète`);
