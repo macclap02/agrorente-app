@@ -86,7 +86,10 @@ const Simulator = () => {
         >
           ← Retour au choix du simulateur
         </button>
-        <MultiCropWizard onSwitchToMono={() => setMode('premium')} />
+        <MultiCropWizard
+          initialLandId={landIdParam || undefined}
+          onSwitchToMono={() => setMode('premium')}
+        />
       </div>
     );
   }

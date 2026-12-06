@@ -14,7 +14,6 @@ import { ThemeProvider } from './context/ThemeContext';
 import Footer from './components/Footer';
 
 const Home = React.lazy(() => import('./pages/Home'));
-const LandProfiles = React.lazy(() => import('./pages/LandProfiles'));
 const CulturesListPage = React.lazy(() => import('./pages/Cultures'));
 const CultureDetailPage = React.lazy(() => import('./pages/Cultures').then(module => ({ default: module.CultureDetailPage })));
 const Simulator = React.lazy(() => import('./pages/Simulator'));
@@ -27,8 +26,8 @@ const SignupForm = React.lazy(() => import('./components/auth/SignupForm'));
 const ResetPassword = React.lazy(() => import('./components/auth/ResetPassword'));
 const OrganizationDetail = React.lazy(() => import('./pages/OrganizationDetail'));
 const RegisterOrganization = React.lazy(() => import('./pages/RegisterOrganization'));
-const Profile = React.lazy(() => import('./pages/Profile'));
-const SimulationsHistory = React.lazy(() => import('./pages/SimulationsHistory'));
+const Profile = React.lazy(() => import('./pages/MyWorkspace'));
+const TransmissionAccess = React.lazy(() => import('./pages/TransmissionAccess'));
 const PaymentSuccess = React.lazy(() => import('./pages/PaymentSuccess'));
 const PaymentTest = React.lazy(() => import('./components/PaymentTest'));
 const EquipmentInvestment = React.lazy(() => import('./pages/EquipmentInvestment'));
@@ -94,7 +93,7 @@ const AppContent = () => {
               path="/profiles"
               element={
                 <AuthGuard>
-                  <LandProfiles />
+                  <Profile initialTab="parcels" />
                 </AuthGuard>
               }
             />
@@ -106,8 +105,9 @@ const AppContent = () => {
             <Route path="/directory/:id" element={<OrganizationDetail />} />
             <Route path="/articles" element={<Articles />} />
             <Route path="/articles/:id" element={<ArticleDetail />} />
-            <Route path="/simulations" element={<AuthGuard><SimulationsHistory /></AuthGuard>} />
-            <Route path="/profile" element={<AuthGuard><Profile /></AuthGuard>} />
+            <Route path="/simulations" element={<AuthGuard><Profile initialTab="parcels" /></AuthGuard>} />
+            <Route path="/profile" element={<AuthGuard><Profile initialTab="parcels" /></AuthGuard>} />
+            <Route path="/transmission" element={<TransmissionAccess />} />
             <Route path="/premium" element={<Premium />} />
             <Route path="/payment-success" element={<AuthGuard><PaymentSuccess /></AuthGuard>} />
             {import.meta.env.DEV && (

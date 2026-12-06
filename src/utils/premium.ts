@@ -39,6 +39,8 @@ export function getSubscriptionTier(user: AuthModel | null | undefined): 'free' 
  * Les audits financiers avancés, exports bancables et dossiers experts restent réservés aux abonnés.
  */
 export function canViewCropBasic(_cropId: string, _user: AuthModel | null | undefined): boolean {
+  void _cropId;
+  void _user;
   return true;
 }
 
@@ -49,4 +51,23 @@ export const canViewCropFull = canViewCropBasic;
  */
 export function canViewAnalyticalDetails(user: AuthModel | null | undefined): boolean {
   return isPremium(user);
+}
+
+/**
+ * Nombre maximal de parcelles enregistrables :
+ * - 1 parcelle en compte gratuit
+ * - Illimité dès le Pass Campagne (seasonal) et au-dessus
+ */
+export function getMaxParcels(user: AuthModel | null | undefined): number {
+  return getSubscriptionTier(user) === 'free' ? 1 : Infinity;
+}
+
+/**
+ * Le Coffre Patrimonial (PIN 6 chiffres) et le Protocole Notaire / Transmission
+ * sont réservés au Pack Exploitant (farmer) et au Pack Investisseur (investor).
+ * Exclus du compte gratuit et du Pass Campagne (2 000 FCFA).
+ */
+export function canUsePatrimonialVault(user: AuthModel | null | undefined): boolean {
+  const tier = getSubscriptionTier(user);
+  return tier === 'farmer' || tier === 'investor';
 }

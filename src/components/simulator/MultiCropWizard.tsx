@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BarChart3,
+  BookmarkCheck,
   Calendar,
   CheckCircle2,
   Compass,
@@ -51,7 +53,12 @@ import type {
 } from '../../types/multiCrop';
 import type { MarketOutlet } from '../../services/marketIntelligenceService';
 
+import { useAuth } from '../../context/AuthContext';
+import { listUserParcels, saveUserProjection } from '../../services/landWorkspaceService';
+import type { LandParcel } from '../../types/workspace';
+
 interface MultiCropWizardProps {
+  initialLandId?: string;
   onSwitchToMono: () => void;
 }
 
@@ -71,9 +78,13 @@ const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Se
 const fmtFcfa = (v: number) =>
   new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(v)) + ' FCFA';
 
-const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ onSwitchToMono }) => {
+const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwitchToMono }) => {
+  const { user } = useAuth();
   const [phase, setPhase] = useState<WizardPhase>('orientation');
   const [loading, setLoading] = useState(false);
+  const [userParcels, setUserParcels] = useState<LandParcel[]>([]);
+  const [targetParcelId, setTargetParcelId] = useState<string>(initialLandId || '');
+  const [savedToWorkspace, setSavedToWorkspace] = useState(false);
 
   const [answers, setAnswers] = useState<OrientationAnswers>({
     mode: 'multi_recommended',
@@ -123,6 +134,48 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ onSwitchToMono }) => 
 
   const [audit, setAudit] = useState<ConsolidatedAuditResult | null>(null);
   const [activeTab, setActiveTab] = useState<'global' | string>('global');
+
+  useEffect(() => {
+    if (!user?.id) return;
+    listUserParcels(user.id).then((list) => {
+      setUserParcels(list);
+      const matched = initialLandId ? list.find((p) => p.id === initialLandId) : list[0];
+      if (matched) {
+        setTargetParcelId(matched.id);
+        if (initialLandId) {
+          setAnswers((prev) => ({
+            ...prev,
+            country: matched.country || prev.country,
+            totalAreaHa: matched.areaHa || prev.totalAreaHa,
+            waterSource: matched.waterAccess || prev.waterSource,
+          }));
+        }
+      }
+    });
+  }, [user?.id, initialLandId]);
+
+  const handleSaveAuditToParcel = () => {
+    if (!audit || !user?.id) return;
+    saveUserProjection({
+      id: '',
+      userId: user.id,
+      parcelId: targetParcelId || undefined,
+      title: `Plan multi-cultures (${audit.compartments.length} lots · ${audit.totalAreaHa} ha)`,
+      mode: 'multi',
+      country: audit.country,
+      areaHa: audit.totalAreaHa,
+      summaryCrops: audit.compartments.map((c) => c.cropName),
+      investmentFcfa: audit.consolidatedCapexFcfa,
+      annualRevenueFcfa: audit.consolidatedAnnualRevenueFcfa,
+      annualProfitFcfa: audit.consolidatedAnnualProfitFcfa,
+      roiPercent: audit.consolidatedRoiPercent,
+      firstRevenueMonths: 4,
+      diversificationScore: Math.max(0, 100 - audit.maxSingleCropDependencyPercent),
+      isPinned: false,
+      createdAt: new Date().toISOString(),
+    });
+    setSavedToWorkspace(true);
+  };
 
   const allocatedArea = useMemo(
     () => Math.round(compartments.reduce((s, c) => s + (Number(c.areaHa) || 0), 0) * 100) / 100,
@@ -1175,6 +1228,45 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ onSwitchToMono }) => 
             >
               <ArrowLeft className="h-4 w-4" /> Ajuster mes compartiments
             </button>
+
+            {user?.id && (
+              <div className="flex flex-wrap items-center gap-2">
+                {userParcels.length > 0 && (
+                  <select
+                    aria-label="Choisir la parcelle de destination"
+                    value={targetParcelId}
+                    onChange={(e) => {
+                      setTargetParcelId(e.target.value);
+                      setSavedToWorkspace(false);
+                    }}
+                    className="input-field !w-auto !py-2.5 text-xs font-bold"
+                  >
+                    {userParcels.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        Dossier : {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {savedToWorkspace ? (
+                  <Link
+                    to="/profile"
+                    className="btn-primary !py-2.5 !px-4 text-xs inline-flex items-center gap-1.5"
+                  >
+                    <BookmarkCheck className="h-4 w-4" /> Enregistré · Voir Mon Espace
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSaveAuditToParcel}
+                    className="btn-primary !py-2.5 !px-4 text-xs inline-flex items-center gap-1.5"
+                  >
+                    <BookmarkCheck className="h-4 w-4" /> Enregistrer dans Mon Espace
+                  </button>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => setPhase('questionnaire')}

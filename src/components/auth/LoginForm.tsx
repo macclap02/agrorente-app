@@ -166,6 +166,13 @@ export default function LoginForm() {
             </Link>
           </p>
 
+          <p className="text-center text-xs text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">
+            Étude notariale ou ayant droit muni d'un pli scellé ?{' '}
+            <Link to="/transmission" className="font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-600 underline">
+              Accès Notaire / Transmission
+            </Link>
+          </p>
+
           {/* Dev Bypass Button */}
           {(window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
             <button
