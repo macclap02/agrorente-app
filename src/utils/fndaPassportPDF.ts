@@ -8,6 +8,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { BusinessPlan } from '../services/businessPlanService';
 import { formatCurrency } from './currencyUtils';
+import { registerExportedDocumentCode } from './antiScamService';
 
 export function exportNationalFinancingPassportPDF(
   businessPlan: BusinessPlan,
@@ -237,17 +238,23 @@ export function exportNationalFinancingPassportPDF(
     y2 = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 170) + 8;
   }
 
-  // Pied de page transparence
+  const integrityCode = registerExportedDocumentCode('NATIONAL_PASSPORT_PDF', {
+    cropName: businessPlan.technicalMetadata.cropName,
+    country: ctx?.countryName || businessPlan.countryRegime?.country || 'Afrique',
+    areaHa: businessPlan.technicalMetadata.areaHectares,
+  });
+
+  // Pied de page transparence & anti-fraude
   doc.setDrawColor(203, 213, 225);
   doc.setFillColor(248, 250, 252);
-  doc.roundedRect(14, Math.min(y2, 255), 182, 22, 2, 2, 'FD');
+  doc.roundedRect(14, Math.min(y2, 252), 182, 26, 2, 2, 'FD');
   doc.setFontSize(7.5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(71, 85, 105);
   doc.text(
-    `Document généré par AgroRente Africa (${businessPlan.technicalMetadata.dataSourceLabel}). Interopérabilité prévue : ${ctx?.sovereignIdentifiers.interopPlatform || 'Standard OpenAPI'}. Ce passeport sert de dossier de pré-instruction technique et financière à valider auprès de votre ATDA et de votre institution financière partenaire.`,
+    `Empreinte ${integrityCode} · Document généré par AgroRente Africa (${businessPlan.technicalMetadata.dataSourceLabel}). Ce passeport déclaratif sert de pré-instruction technique à valider auprès de l'institution partenaire. AgroRente ne réclame JAMAIS de frais de déblocage sur Mobile Money personnel (Contrôle : /verify).`,
     18,
-    Math.min(y2 + 6, 261),
+    Math.min(y2 + 6, 258),
     { maxWidth: 174 }
   );
 

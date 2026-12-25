@@ -4,7 +4,9 @@ import {
     BROKERAGE_EQUIPMENT_CATALOG, 
     RentalSimulationResult 
 } from '../../services/machineryBrokerageService';
-import { paymentService } from '../../services/paymentService';
+import { canAccessMachineryBrokerage } from '../../utils/premium';
+import { checkActionRateLimit, recordRateLimitedAction } from '../../utils/antiScamService';
+import AntiScamBanner from '../common/AntiScamBanner';
 import { useAuth } from '../../context/AuthContext';
 import { pb, isPocketBaseConfigured, pocStorage } from '../../lib/pocketbase';
 import { formatCurrency } from '../../utils/currencyUtils';
@@ -46,8 +48,9 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
 }) => {
     const { user } = useAuth();
     
-    // Vérifier si l'utilisateur est abonné Premium
-    const isPremium = user ? paymentService.isSubscriptionActive(user) : false;
+    // Accès strictement réservé aux Packs Exploitant (9 900 FCFA/an) et Investisseur (49 000 FCFA/an)
+    // Exclu du Gratuit et du Pass Campagne (2 000 FCFA) pour protéger la crédibilité du Desk Courtage
+    const isPremium = canAccessMachineryBrokerage(user);
 
     // Équipement sélectionné
     const initialEquipment = machineryBrokerageService.getRecommendedEquipment(preselectedAreaHa, cropId, isLivestock, isPisciculture)[0] 
@@ -69,6 +72,7 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
     const [deliveryCountry, setDeliveryCountry] = useState(country || 'Bénin');
     const [acquisitionMode, setAcquisitionMode] = useState<'comptant' | 'leasing' | 'subvention'>('leasing');
     const [orderLoading, setOrderLoading] = useState(false);
+    const [brokerageError, setBrokerageError] = useState<string | null>(null);
 
     if (!isOpen) return null;
 
@@ -87,6 +91,22 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
 
     const handleTriggerOrder = async (e: React.FormEvent) => {
         e.preventDefault();
+        setBrokerageError(null);
+
+        // Garde logique stricte (ne dépend pas uniquement du bouton HTML disabled)
+        if (!canAccessMachineryBrokerage(user)) {
+            setBrokerageError('Le déclenchement d’un mandat de courtage est réservé aux Packs Exploitant et Investisseur.');
+            return;
+        }
+
+        const rateCheck = checkActionRateLimit('brokerage', 2);
+        if (!rateCheck.allowed) {
+            setBrokerageError(
+                `Limite anti-spam atteinte (2 demandes de courtage / 24h). Réessayez dans ~${Math.ceil(rateCheck.retryAfterMinutes / 60)}h.`
+            );
+            return;
+        }
+
         setOrderLoading(true);
         const ref = machineryBrokerageService.generateBrokerageReference();
         const orderRecord = {
@@ -114,6 +134,7 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
                 const existing = pocStorage.get<any[]>('brokerage_requests', []);
                 pocStorage.set('brokerage_requests', [orderRecord, ...existing]);
             }
+            recordRateLimitedAction('brokerage');
         } finally {
             setOrderReference(ref);
             setIsOrderSubmitted(true);
@@ -166,13 +187,13 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
                             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                                 <div className="space-y-2 max-w-2xl">
                                     <div className="inline-flex items-center gap-2 bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider text-amber-100">
-                                        <Shield className="w-4 h-4" /> Accès Exclusif Réservé aux Membres Premium
+                                        <Shield className="w-4 h-4" /> Réservé aux Packs Exploitant &amp; Investisseur
                                     </div>
                                     <h3 className="text-2xl font-black text-white leading-tight">
-                                        Débloquez le Service de Courtage & Commandes Proforma
+                                        Débloquez le Service de Courtage &amp; Commandes Proforma
                                     </h3>
                                     <p className="text-xs sm:text-sm text-amber-100/90 leading-relaxed">
-                                        Afin de préserver la crédibilité de nos accords avec les concessionnaires et les institutions de leasing (crédit-bail agricole), l'intégration de machinisme et le déclenchement de cotation officielle sont réservés aux abonnés Premium d'Agrorente Africa.
+                                        Afin de protéger la crédibilité de nos accords constructeurs (Hürlimann, Iseki, Galucho, Purever) et d’écarter les demandes non qualifiées, le courtage et les cotations proforma sont exclus du compte Gratuit et du Pass Campagne (2 000 FCFA).
                                     </p>
                                 </div>
                                 <div className="flex-shrink-0">
@@ -503,6 +524,14 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
                                     </p>
                                 </div>
                             </div>
+
+                            <AntiScamBanner compact />
+
+                            {brokerageError && (
+                                <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-xs font-bold text-red-700 dark:text-red-300">
+                                    {brokerageError}
+                                </div>
+                            )}
 
                             <form onSubmit={handleTriggerOrder} className="space-y-4">
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

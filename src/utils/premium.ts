@@ -37,10 +37,11 @@ export function getSubscriptionTier(user: AuthModel | null | undefined): Subscri
 }
 
 /**
- * Politique Freemium AgroRente v3 :
- * - Les fiches agronomiques & agroécologiques de base sont librement accessibles (acquisition & SEO).
- * - Les 5 cultures vitrines (FREE_CROPS) débloquent intégralement l'analyse financière (CAPEX + 5 ans) en démo.
- * - Les 74 autres filières, les exports bancables (PDF / Excel) et le Coffre Patrimonial sont graduellement débloqués par palier.
+ * Politique Freemium AgroRente v4 (Acquisition + Anti-Broutage + Qualification Courtage) :
+ * - Gratuit : 79 fiches agronomiques, 5 cultures vitrines complètes, Studio Parcellage, Annuaire en lecture seule (contacts directs masqués anti-scraping).
+ * - Pass Campagne (2 000 FCFA / 3 mois) : 79 filières débloquées, 10 audits/90j, Export PDF Bancable, demandes de devis tracées (3/mois max). Exclu du Courtage Machinisme & du Coffre Patrimonial.
+ * - Pack Exploitant (9 900 FCFA / an) : Audits illimités, Coffre Patrimonial PIN & Notaire, Hub Coopératives, contacts directs annuaire, Simulateur Machinisme & Froid + Courtage (avec parcelle qualifiée).
+ * - Pack Investisseur (49 000 FCFA / an) : Excel 7 onglets, Stress-tests VaR 95 %, Gouvernance Diaspora, Courtage Prioritaire & Proforma Constructeur.
  */
 export function canViewCropBasic(_cropId: string, _user: AuthModel | null | undefined): boolean {
   void _cropId;
@@ -50,18 +51,10 @@ export function canViewCropBasic(_cropId: string, _user: AuthModel | null | unde
 
 export const canViewCropFull = canViewCropBasic;
 
-/**
- * Accès global aux détails analytiques avancés (toutes les 79 filières).
- */
 export function canViewAnalyticalDetails(user: AuthModel | null | undefined): boolean {
   return isPremium(user);
 }
 
-/**
- * Accès à la structure financière (CAPEX + projection 5 ans) sur une fiche culture donnée :
- * - Gratuit sur les 5 cultures vitrines (démo complète)
- * - Débloqué sur l'ensemble du catalogue dès le Pass Campagne
- */
 export function canViewCropFinancials(
   cropId: string | null | undefined,
   user: AuthModel | null | undefined
@@ -69,62 +62,60 @@ export function canViewCropFinancials(
   return isShowcaseCrop(cropId) || canViewAnalyticalDetails(user);
 }
 
-/**
- * Export du Business Plan Bancable PDF (9 sections) :
- * Débloqué dès le Pass Campagne (seasonal), Pack Exploitant (farmer) et Pack Investisseur (investor).
- */
 export function canExportPDF(user: AuthModel | null | undefined): boolean {
   const tier = getSubscriptionTier(user);
   return tier === 'seasonal' || tier === 'farmer' || tier === 'investor';
 }
 
-/**
- * Export du Passeport Programme National PDF (FNDA / MIFA / DER / FIRCA) :
- * Aligné sur l'accès PDF bancable (Pass Campagne et supérieur).
- */
 export function canExportNationalPassport(user: AuthModel | null | undefined): boolean {
   return canExportPDF(user);
 }
 
-/**
- * Export du Classeur Excel Financier dynamique (7 onglets) :
- * Réservé au Pack Investisseur (investor).
- */
 export function canExportExcel(user: AuthModel | null | undefined): boolean {
   return getSubscriptionTier(user) === 'investor';
 }
 
-/**
- * Accès aux fonctionnalités Coopératives & Groupements :
- * Pack Exploitant (farmer) et Pack Investisseur (investor).
- */
 export function canUseCooperativeHub(user: AuthModel | null | undefined): boolean {
   const tier = getSubscriptionTier(user);
   return tier === 'farmer' || tier === 'investor';
 }
 
-/**
- * Stress-tests avancés Monte-Carlo & Gouvernance Diaspora dédiée :
- * Pack Investisseur (investor).
- */
 export function canAccessInvestorAnalytics(user: AuthModel | null | undefined): boolean {
   return getSubscriptionTier(user) === 'investor';
 }
 
 /**
- * Nombre maximal de parcelles enregistrables :
- * - 1 parcelle en compte gratuit
- * - Illimité dès le Pass Campagne (seasonal) et au-dessus
+ * Accès aux coordonnées directes (WhatsApp / Téléphone) dans l'Annuaire :
+ * Masquées aux visiteurs gratuits/anonymes pour empêcher le scraping et le broutage.
+ * Débloquées dès le Pack Exploitant (farmer) et Pack Investisseur (investor).
  */
+export function canAccessDirectDirectoryContacts(user: AuthModel | null | undefined): boolean {
+  const tier = getSubscriptionTier(user);
+  return tier === 'farmer' || tier === 'investor';
+}
+
+/**
+ * Envoi d'une demande de devis B2B tracée à un partenaire de l'Annuaire :
+ * Réservé aux abonnés authentifiés (dès Pass Campagne) pour éliminer le spam anonyme.
+ */
+export function canSubmitPartnerLead(user: AuthModel | null | undefined): boolean {
+  return isPremium(user);
+}
+
+/**
+ * Accès au Simulateur de Mécanisation / Froid & au Courtage Équipements (Hürlimann, Iseki, Purever) :
+ * Strictement exclu du Gratuit et du Pass Campagne (2 000 FCFA) afin d'isoler les porteurs sérieux
+ * et protéger la crédibilité du Desk Courtage auprès des constructeurs et institutions de leasing.
+ */
+export function canAccessMachineryBrokerage(user: AuthModel | null | undefined): boolean {
+  const tier = getSubscriptionTier(user);
+  return tier === 'farmer' || tier === 'investor';
+}
+
 export function getMaxParcels(user: AuthModel | null | undefined): number {
   return getSubscriptionTier(user) === 'free' ? 1 : Infinity;
 }
 
-/**
- * Le Coffre Patrimonial (PIN 6 chiffres) et le Protocole Notaire / Transmission
- * sont réservés au Pack Exploitant (farmer) et au Pack Investisseur (investor).
- * Exclus du compte gratuit et du Pass Campagne (2 000 FCFA).
- */
 export function canUsePatrimonialVault(user: AuthModel | null | undefined): boolean {
   const tier = getSubscriptionTier(user);
   return tier === 'farmer' || tier === 'investor';

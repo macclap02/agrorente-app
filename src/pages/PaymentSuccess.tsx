@@ -3,7 +3,7 @@ import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { CheckCircle, XCircle, Loader2, ArrowRight, Home } from 'lucide-react';
 import { paymentService, PLANS, PlanId } from '../services/paymentService';
 import { useAuth } from '../context/AuthContext';
-import { pb } from '../lib/pocketbase';
+import { pb, isPocketBaseConfigured } from '../lib/pocketbase';
 
 type Status = 'processing' | 'success' | 'error';
 
@@ -17,15 +17,24 @@ const PaymentSuccess: React.FC = () => {
   const orderId = searchParams.get('order');
   const planId = searchParams.get('plan') as PlanId | null;
 
-  // Détecter mode développement/simulation
-  const isDev = searchParams.get('dev') === 'true';
+  // Détecter mode développement/simulation (strictement bloqué en production avec backend réel)
+  const isDevParam = searchParams.get('dev') === 'true';
   const isMockOrder = Boolean(orderId && (orderId.startsWith('MOCK-') || orderId.startsWith('POC-')));
+  const isLocalSimulationAllowed = !import.meta.env.PROD || !isPocketBaseConfigured;
+  const isDev = isDevParam && isLocalSimulationAllowed;
 
   useEffect(() => {
     const activate = async () => {
       const effectiveUser = user || pb.authStore.model;
       if (!orderId || !planId || !effectiveUser) {
         setError('Paramètres de paiement invalides.');
+        setStatus('error');
+        return;
+      }
+
+      // Protection anti-fraude : empêche le contournement ?order=POC-...&dev=true en production réelle
+      if (isMockOrder && !isLocalSimulationAllowed) {
+        setError('Référence de paiement non autorisée en production. Veuillez passer par le règlement officiel.');
         setStatus('error');
         return;
       }
@@ -39,7 +48,7 @@ const PaymentSuccess: React.FC = () => {
           return;
         }
 
-        // Mode production - activation réelle
+        // Mode production - activation réelle vérifiée
         await paymentService.activateSubscription(orderId, planId);
         setStatus('success');
         setTimeout(() => navigate('/simulator'), 3000);
@@ -51,7 +60,7 @@ const PaymentSuccess: React.FC = () => {
     };
 
     activate();
-  }, [orderId, planId, user, navigate, isDev, isMockOrder]);
+  }, [orderId, planId, user, navigate, isDev, isMockOrder, isLocalSimulationAllowed]);
 
   const plan = planId ? PLANS[planId] : null;
 

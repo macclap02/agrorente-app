@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   X,
   Send,
@@ -9,6 +10,8 @@ import {
   Sprout,
   Building2,
   Loader2,
+  Lock,
+  AlertTriangle,
 } from 'lucide-react';
 import type { Organization } from '../../types/directory';
 import type { LandParcel } from '../../types/workspace';
@@ -16,6 +19,13 @@ import { directoryService } from '../../services/directoryService';
 import { listUserParcels } from '../../services/landWorkspaceService';
 import { useAuth } from '../../context/AuthContext';
 import { getWhatsAppUrl } from '../../utils/directoryUtils';
+import { canAccessDirectDirectoryContacts, canSubmitPartnerLead } from '../../utils/premium';
+import {
+  checkActionRateLimit,
+  detectSuspiciousContent,
+  recordRateLimitedAction,
+} from '../../utils/antiScamService';
+import AntiScamBanner from '../common/AntiScamBanner';
 
 interface PartnerLeadModalProps {
   organization: Organization | null;
@@ -36,6 +46,8 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
   onClose,
 }) => {
   const { user } = useAuth();
+  const canLead = canSubmitPartnerLead(user);
+  const canSeeDirectContacts = canAccessDirectDirectoryContacts(user);
   const [parcels, setParcels] = useState<LandParcel[]>([]);
   const [selectedParcelId, setSelectedParcelId] = useState('');
   const [requesterName, setRequesterName] = useState((user as { name?: string } | null)?.name || '');
@@ -48,6 +60,7 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [guardError, setGuardError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!organization) return;
@@ -91,6 +104,27 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setGuardError(null);
+
+    if (!canLead) {
+      setGuardError('Un abonnement actif est requis pour envoyer une demande de devis tracée.');
+      return;
+    }
+
+    const rate = checkActionRateLimit('partner_lead', 3);
+    if (!rate.allowed) {
+      setGuardError(
+        `Limite anti-spam atteinte (3 demandes / 24h). Merci de réessayer dans ~${Math.ceil(rate.retryAfterMinutes / 60)}h.`
+      );
+      return;
+    }
+
+    const scan = detectSuspiciousContent(`${requesterName} ${message}`);
+    if (scan.flagged) {
+      setGuardError(`Message bloqué par notre filtre anti-arnaque : ${scan.reasons[0]}.`);
+      return;
+    }
+
     setSubmitting(true);
     try {
       await directoryService.submitPartnerLead({
@@ -105,6 +139,7 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
         area_ha: areaHa ? Number(areaHa) : undefined,
         message: message.trim(),
       });
+      recordRateLimitedAction('partner_lead');
       setSubmitted(true);
     } finally {
       setSubmitting(false);
@@ -150,7 +185,39 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5">
-          {submitted ? (
+          <AntiScamBanner compact />
+
+          {!canLead ? (
+            <div className="py-6 text-center space-y-5">
+              <div className="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+                <Lock className="h-8 w-8" />
+              </div>
+              <div className="space-y-2 max-w-md mx-auto">
+                <h4 className="text-xl font-black text-slate-900 dark:text-white">
+                  Mise en relation protégée anti-spam
+                </h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Pour protéger nos partenaires vérifiés contre le démarchage frauduleux et le broutage, l’envoi de demandes de devis tracées est réservé aux membres abonnés (dès le Pass Campagne à 2 000 FCFA, et contacts directs dès le Pack Exploitant).
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-3">
+                <Link
+                  to="/premium"
+                  onClick={onClose}
+                  className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider"
+                >
+                  Activer un abonnement
+                </Link>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          ) : submitted ? (
             <div className="py-6 text-center space-y-5">
               <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="h-9 w-9" />
@@ -160,12 +227,15 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
                   Demande enregistrée !
                 </h4>
                 <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                  Votre fiche projet a été sauvegardée pour <strong>{organization.name}</strong>. Vous pouvez aussi accélérer la réponse en transmettant votre brief pré-rempli directement :
+                  Votre fiche projet a été sauvegardée pour <strong>{organization.name}</strong>.
+                  {canSeeDirectContacts && organization.is_verified
+                    ? ' Vous pouvez aussi transmettre votre brief directement :'
+                    : ' Notre dispositif de mise en relation transmettra votre demande qualifiée.'}
                 </p>
               </div>
 
               <div className="flex flex-wrap justify-center gap-3 pt-2">
-                {waUrl && (
+                {canSeeDirectContacts && organization.is_verified && waUrl && (
                   <a
                     href={waUrl}
                     target="_blank"
@@ -176,7 +246,7 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
                     Envoyer sur WhatsApp
                   </a>
                 )}
-                {mailUrl && (
+                {canSeeDirectContacts && organization.is_verified && mailUrl && (
                   <a
                     href={mailUrl}
                     className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider"
@@ -196,6 +266,12 @@ export const PartnerLeadModal: React.FC<PartnerLeadModalProps> = ({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {guardError && (
+                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{guardError}</span>
+                </div>
+              )}
               {parcels.length > 0 && (
                 <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 space-y-2">
                   <label className="text-[11px] font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">

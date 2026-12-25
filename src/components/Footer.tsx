@@ -12,12 +12,13 @@ const Footer = () => {
             <h3 className="text-xl font-black text-white">AgroRente Africa</h3>
           </div>
           <p className="text-sm text-slate-400">
-            Outils d'aide à la décision agro-économique pour les exploitants et investisseurs d'Afrique de l'Ouest et du Centre.
+            Outils d'aide à la décision agro-économique et Desk Courtage pour les exploitants et investisseurs africains.
           </p>
         </div>
         <div>
           <h4 className="font-bold text-white mb-4 uppercase tracking-wider text-sm">Outils</h4>
           <ul className="space-y-2 text-sm text-slate-400">
+            <li><Link to="/parcellage" className="hover:text-emerald-400 transition-colors">Studio de Parcellage</Link></li>
             <li><Link to="/simulator" className="hover:text-emerald-400 transition-colors">Simulateur de rentabilité</Link></li>
             <li><Link to="/cultures" className="hover:text-emerald-400 transition-colors">Fiches cultures & élevages</Link></li>
             <li><Link to="/equipment-investment" className="hover:text-emerald-400 transition-colors">Équipements & chaîne du froid</Link></li>
@@ -40,6 +41,11 @@ const Footer = () => {
               <a href="mailto:contact@agrorente.africa" className="hover:text-emerald-400 transition-colors">
                 contact@agrorente.africa
               </a>
+            </li>
+            <li>
+              <Link to="/verify" className="text-amber-400 hover:text-amber-300 font-semibold transition-colors">
+                🛡️ Vérifier une référence / Anti-Arnaque
+              </Link>
             </li>
             <li>
               <Link to="/directory/register" className="hover:text-emerald-400 transition-colors">

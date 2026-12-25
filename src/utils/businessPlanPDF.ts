@@ -4,6 +4,7 @@ import { BusinessPlan } from '../services/businessPlanService';
 import { customsExemptionService } from '../services/customsExemptionService';
 import { livestockGuides } from '../data/livestockGuides';
 import { formatCurrency, SupportedCurrency } from './currencyUtils';
+import { registerExportedDocumentCode } from './antiScamService';
 
 export interface PDFExportOptions {
     save?: boolean;
@@ -1700,6 +1701,12 @@ export const generateBusinessPlanPDF = async (
         'blue'
     );
 
+    const integrityCode = registerExportedDocumentCode('BUSINESS_PLAN_PDF', {
+        cropName: meta.cropName || 'Projet agricole',
+        country: countryRegime.country || 'Afrique',
+        areaHa: meta.areaHectares || 1,
+    });
+
     // =========================================================================
     // EN-TETES & PIEDS DE PAGE SUR TOUTES LES PAGES INTERIEURES (2..N)
     // =========================================================================
@@ -1727,16 +1734,16 @@ export const generateBusinessPlanPDF = async (
             align: 'right',
         });
 
-        // Footer
+        // Footer avec empreinte anti-fraude & mention declarative
         doc.setDrawColor(...COLORS.border);
         doc.setLineWidth(0.3);
         doc.line(margin, pageHeight - 13, pageWidth - margin, pageHeight - 13);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.3);
+        doc.setFontSize(7.0);
         doc.setTextColor(...COLORS.muted);
-        doc.text(`Ref. ${docRef} | Dossier genere le ${editionDate}`, margin, pageHeight - 8);
-        doc.text('AgroRente Africa - Document confidentiel', pageWidth / 2, pageHeight - 8, { align: 'center' });
+        doc.text(`${integrityCode} | ${editionDate}`, margin, pageHeight - 8);
+        doc.text('Simulation declarative - Ne vaut pas appel de fonds (Verif: /verify)', pageWidth / 2, pageHeight - 8, { align: 'center' });
 
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(...COLORS.charcoal);

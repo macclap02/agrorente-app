@@ -20,6 +20,7 @@ import DirectoryMapView from '../components/directory/DirectoryMapView';
 import OpportunityList from '../components/directory/OpportunityList';
 import PartnerLeadModal from '../components/directory/PartnerLeadModal';
 import { SeniorPartnerModal } from '../components/brokerage/SeniorPartnerModal';
+import AntiScamBanner from '../components/common/AntiScamBanner';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { mockOpportunities } from '../data/opportunities';
 import { useCountryPack } from '../context/CountryPackContext';
@@ -97,6 +98,8 @@ const Directory = () => {
       </header>
 
       {/* Segmented Control - Tabs */}
+      <AntiScamBanner compact />
+
       <SegmentedControl
         options={[
           {

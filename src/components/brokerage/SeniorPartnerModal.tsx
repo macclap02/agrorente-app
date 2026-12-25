@@ -13,6 +13,12 @@ import {
   submitSeniorPartnerApplication,
   type SeniorPartnerApplication,
 } from '../../services/brokerageNetworkService';
+import {
+  checkActionRateLimit,
+  detectSuspiciousContent,
+  recordRateLimitedAction,
+} from '../../utils/antiScamService';
+import AntiScamBanner from '../common/AntiScamBanner';
 import { useAuth } from '../../context/AuthContext';
 
 interface SeniorPartnerModalProps {
@@ -44,6 +50,8 @@ export const SeniorPartnerModal: React.FC<SeniorPartnerModalProps> = ({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState(user?.email || '');
   const [networkSummary, setNetworkSummary] = useState('');
+  const [acceptedEthics, setAcceptedEthics] = useState(false);
+  const [guardError, setGuardError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedRecord, setSubmittedRecord] = useState<SeniorPartnerApplication | null>(null);
 
@@ -51,6 +59,25 @@ export const SeniorPartnerModal: React.FC<SeniorPartnerModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setGuardError(null);
+
+    if (!acceptedEthics) {
+      setGuardError('Veuillez accepter la charte déontologique anti-fraude avant de soumettre.');
+      return;
+    }
+
+    const rate = checkActionRateLimit('senior_partner', 2);
+    if (!rate.allowed) {
+      setGuardError('Vous avez déjà soumis une candidature récemment. Notre Desk vous recontactera.');
+      return;
+    }
+
+    const scan = detectSuspiciousContent(`${fullName} ${networkSummary}`);
+    if (scan.flagged) {
+      setGuardError(`Candidature bloquée par le filtre sécurité : ${scan.reasons[0]}.`);
+      return;
+    }
+
     setSubmitting(true);
     try {
       const saved = await submitSeniorPartnerApplication({
@@ -63,6 +90,7 @@ export const SeniorPartnerModal: React.FC<SeniorPartnerModalProps> = ({
         email: email.trim(),
         network_summary: networkSummary.trim(),
       });
+      recordRateLimitedAction('senior_partner');
       setSubmittedRecord(saved);
     } finally {
       setSubmitting(false);
@@ -139,6 +167,14 @@ export const SeniorPartnerModal: React.FC<SeniorPartnerModalProps> = ({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              <AntiScamBanner compact />
+
+              {guardError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300">
+                  {guardError}
+                </div>
+              )}
+
               <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-start gap-2.5 text-xs text-emerald-950 dark:text-emerald-200">
                 <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
@@ -270,6 +306,19 @@ export const SeniorPartnerModal: React.FC<SeniorPartnerModalProps> = ({
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:border-emerald-500 outline-none"
                 />
               </div>
+
+              <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  required
+                  checked={acceptedEthics}
+                  onChange={(e) => setAcceptedEthics(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded accent-emerald-600 shrink-0"
+                />
+                <span className="leading-relaxed">
+                  <strong>Charte Anti-Fraude :</strong> je m’engage à ne jamais solliciter ni encaisser de frais de dossier ou d’avance client sur un compte Mobile Money personnel, et j’accepte la vérification KYC/références avant tout mandat écrit.
+                </span>
+              </label>
 
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button

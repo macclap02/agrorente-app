@@ -11,16 +11,22 @@ import {
   Briefcase,
   Globe2,
   ArrowRight,
+  Lock,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { crops } from '../data/crops';
 import { calculateColdRoomSizing } from '../services/coldChainService';
 import { MachineryBrokerageModal } from '../components/brokerage/MachineryBrokerageModal';
 import { SeniorPartnerModal } from '../components/brokerage/SeniorPartnerModal';
+import AntiScamBanner from '../components/common/AntiScamBanner';
 import { useCountryPack } from '../context/CountryPackContext';
+import { useAuth } from '../context/AuthContext';
+import { canAccessMachineryBrokerage } from '../utils/premium';
 
 const EquipmentInvestment = () => {
+  const { user } = useAuth();
   const { activePack } = useCountryPack();
+  const hasBrokerageAccess = canAccessMachineryBrokerage(user);
   const [area, setArea] = useState('2');
   const [selectedCrop, setSelectedCrop] = useState('');
   const [isBrokerageOpen, setIsBrokerageOpen] = useState(false);
@@ -147,9 +153,36 @@ const EquipmentInvestment = () => {
           </p>
         </div>
 
-        <div className="p-8 grid lg:grid-cols-12 gap-8">
+        <div className="p-8 grid lg:grid-cols-12 gap-8 relative">
+          {!hasBrokerageAccess && (
+            <div className="lg:col-span-12 rounded-2xl bg-slate-900 text-white p-6 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5 max-w-2xl">
+                <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-300 shrink-0">
+                  <Lock className="h-5 w-5" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-black uppercase tracking-wider text-amber-300">
+                    Accès Qualifié · Packs Exploitant &amp; Investisseur
+                  </p>
+                  <p className="text-sm font-bold text-white">
+                    Le dimensionnement froid industriel et le courtage matériel (Hürlimann, Iseki, Purever) sont réservés aux exploitants sérieux et investisseurs.
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    Exclu du compte Gratuit et du Pass Campagne (2 000 FCFA) afin de réserver notre Desk Courtage aux projets disposant d’une assise foncière ou d’investissement réelle.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/premium"
+                className="shrink-0 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider text-center transition-colors"
+              >
+                Activer Pack Exploitant
+              </Link>
+            </div>
+          )}
+
           {/* Formulaire */}
-          <div className="lg:col-span-4 space-y-6">
+          <div className={`lg:col-span-4 space-y-6 ${!hasBrokerageAccess ? 'opacity-50 pointer-events-none select-none' : ''}`}>
             <div>
               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
                 Type de culture (Périssable)
@@ -301,7 +334,9 @@ const EquipmentInvestment = () => {
       </div>
 
       {/* Bloc Sobre Desk Courtage Bénin & Réseau Partenaires Seniors Pays */}
-      <div className="mt-12 rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white p-8 border border-emerald-500/30 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <AntiScamBanner className="mt-8" />
+
+      <div className="mt-6 rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white p-8 border border-emerald-500/30 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2.5 max-w-2xl">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase tracking-wider border border-emerald-400/30">
             <Globe2 className="h-3.5 w-3.5" /> Accompagnement Desk Bénin &amp; Partenaires Agréés

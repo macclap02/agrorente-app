@@ -21,6 +21,11 @@ import { useAuth } from '../context/AuthContext';
 import { useCountryPack } from '../context/CountryPackContext';
 import { africanCountries } from '../data/countries';
 import { makeSpecializations } from '../utils/directoryUtils';
+import {
+  checkActionRateLimit,
+  detectSuspiciousContent,
+  recordRateLimitedAction,
+} from '../utils/antiScamService';
 
 const RegisterOrganization = () => {
   const navigate = useNavigate();
@@ -108,6 +113,22 @@ const RegisterOrganization = () => {
     setLoading(true);
     setSubmitError(null);
 
+    const rate = checkActionRateLimit('org_register', 2);
+    if (!rate.allowed) {
+      setSubmitError('Limite anti-spam atteinte (2 dépôts de fiche / 24h).');
+      setLoading(false);
+      return;
+    }
+
+    const scan = detectSuspiciousContent(`${formData.name} ${formData.description}`);
+    if (scan.flagged) {
+      setSubmitError(
+        `Contenu bloqué par notre protection anti-fraude : ${scan.reasons[0]}. Veuillez décrire votre activité de façon factuelle sans promesse financière abusive.`
+      );
+      setLoading(false);
+      return;
+    }
+
     try {
       let activeUser = user;
       // Si l'utilisateur n'est pas encore connecté, crée un compte rapide automatiquement au lieu de jeter son dossier !
@@ -171,6 +192,7 @@ const RegisterOrganization = () => {
         }
       }
 
+      recordRateLimitedAction('org_register');
       setStep(4);
     } catch (error) {
       console.error('Error registering organization:', error);

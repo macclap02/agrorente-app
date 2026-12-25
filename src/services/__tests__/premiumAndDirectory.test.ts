@@ -9,7 +9,17 @@ import {
   canUsePatrimonialVault,
   canUseCooperativeHub,
   canAccessInvestorAnalytics,
+  canAccessMachineryBrokerage,
+  canAccessDirectDirectoryContacts,
+  canSubmitPartnerLead,
 } from '../../utils/premium';
+import {
+  checkActionRateLimit,
+  detectSuspiciousContent,
+  recordRateLimitedAction,
+  registerExportedDocumentCode,
+  verifyOfficialReference,
+} from '../../utils/antiScamService';
 import { quotaService, PLAN_LIMITS } from '../quotaService';
 import { pocStorage } from '../../lib/pocketbase';
 import { staticContacts } from '../../data/staticContacts';
@@ -101,6 +111,47 @@ describe('Cultures Vitrines, Sécurisation Premium & Refonte Annuaire', () => {
       expect(canUseCooperativeHub(seasonalUser)).toBe(false);
       expect(canUsePatrimonialVault(farmerUser)).toBe(true);
       expect(canUseCooperativeHub(farmerUser)).toBe(true);
+
+      // Courtage Machinisme & Contacts directs Annuaire (exclus du Gratuit et du Pass 2 000 FCFA)
+      expect(canAccessMachineryBrokerage(null)).toBe(false);
+      expect(canAccessMachineryBrokerage(freeUser)).toBe(false);
+      expect(canAccessMachineryBrokerage(seasonalUser)).toBe(false);
+      expect(canAccessMachineryBrokerage(farmerUser)).toBe(true);
+      expect(canAccessMachineryBrokerage(investorUser)).toBe(true);
+
+      expect(canAccessDirectDirectoryContacts(freeUser)).toBe(false);
+      expect(canAccessDirectDirectoryContacts(seasonalUser)).toBe(false);
+      expect(canAccessDirectDirectoryContacts(farmerUser)).toBe(true);
+      expect(canSubmitPartnerLead(freeUser)).toBe(false);
+      expect(canSubmitPartnerLead(seasonalUser)).toBe(true);
+    });
+
+    it('détecte les textes de broutage, applique le rate-limiting et authentifie les empreintes PDF', () => {
+      const scam = detectSuspiciousContent('Crédit express 100% garanti, envoyer frais de dossier sur mon MoMo');
+      expect(scam.flagged).toBe(true);
+      expect(scam.reasons.length).toBeGreaterThanOrEqual(2);
+
+      const clean = detectSuspiciousContent('Pépinière de plants certifiés d’ananas Pain de Sucre à Allada');
+      expect(clean.flagged).toBe(false);
+
+      // Rate-limiting (max 2 actions)
+      expect(checkActionRateLimit('brokerage', 2).allowed).toBe(true);
+      recordRateLimitedAction('brokerage');
+      recordRateLimitedAction('brokerage');
+      expect(checkActionRateLimit('brokerage', 2).allowed).toBe(false);
+
+      // Empreinte document PDF & vérification officielle
+      const code = registerExportedDocumentCode('BUSINESS_PLAN_PDF', {
+        cropName: 'Ananas',
+        country: 'Bénin',
+        areaHa: 3,
+      });
+      const verified = verifyOfficialReference(code);
+      expect(verified.status).toBe('verified_local');
+      expect(verified.category).toBe('Business Plan PDF');
+
+      const bogus = verifyOfficialReference('FAKE-SCAM-999');
+      expect(bogus.status).toBe('invalid');
     });
 
     it('applique la limite gratuite (2 audits hors vitrines) tout en laissant les 5 cultures vitrines libres', async () => {

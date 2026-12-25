@@ -16,6 +16,8 @@ import {
 import type { Organization } from '../../types/directory';
 import { formatDistance, getProximityBadge } from '../../utils/distanceCalculator';
 import { getWhatsAppUrl, normalizeDirectoryText } from '../../utils/directoryUtils';
+import { useAuth } from '../../context/AuthContext';
+import { canAccessDirectDirectoryContacts } from '../../utils/premium';
 import { EmptyDirectory } from '../common/EmptyState';
 
 interface DirectoryListProps {
@@ -34,6 +36,8 @@ const DirectoryList: React.FC<DirectoryListProps> = ({
   activeCountryName,
 }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canSeeDirectContacts = canAccessDirectDirectoryContacts(user);
 
   if (loading) {
     return (
@@ -206,8 +210,8 @@ const DirectoryList: React.FC<DirectoryListProps> = ({
                   )}
                 </div>
 
-                {/* WhatsApp direct UNIQUEMENT si numéro valide */}
-                {waUrl && (
+                {/* WhatsApp direct UNIQUEMENT si fiche vérifiée KYC ET abonné Exploitant/Investisseur (anti-scraping / anti-broutage) */}
+                {waUrl && org.is_verified && canSeeDirectContacts && (
                   <a
                     href={waUrl}
                     target="_blank"
@@ -260,7 +264,7 @@ const DirectoryList: React.FC<DirectoryListProps> = ({
                       <Globe className="h-4 w-4" />
                     </a>
                   )}
-                  {org.contact_email && (
+                  {org.contact_email && org.is_verified && canSeeDirectContacts && (
                     <a
                       href={`mailto:${org.contact_email}`}
                       className="p-2 text-slate-400 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"

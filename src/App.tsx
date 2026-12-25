@@ -33,6 +33,7 @@ const TransmissionAccess = React.lazy(() => import('./pages/TransmissionAccess')
 const PaymentSuccess = React.lazy(() => import('./pages/PaymentSuccess'));
 const PaymentTest = React.lazy(() => import('./components/PaymentTest'));
 const EquipmentInvestment = React.lazy(() => import('./pages/EquipmentInvestment'));
+const TrustVerificationPage = React.lazy(() => import('./pages/TrustVerificationPage'));
 
 const InlineRouteFallback = () => (
   <div className="min-h-[50vh] flex items-center justify-center">
@@ -113,6 +114,7 @@ const AppContent = () => {
             <Route path="/simulations" element={<AuthGuard><Profile initialTab="parcels" /></AuthGuard>} />
             <Route path="/profile" element={<AuthGuard><Profile initialTab="parcels" /></AuthGuard>} />
             <Route path="/transmission" element={<TransmissionAccess />} />
+            <Route path="/verify" element={<TrustVerificationPage />} />
             <Route path="/premium" element={<Premium />} />
             <Route path="/payment-success" element={<AuthGuard><PaymentSuccess /></AuthGuard>} />
             {import.meta.env.DEV && (

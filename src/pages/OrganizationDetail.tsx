@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   MapPin,
@@ -16,22 +16,33 @@ import {
   ExternalLink,
   Navigation,
   Send,
+  Lock,
+  Flag,
 } from 'lucide-react';
 import type { Organization } from '../types/directory';
 import { directoryService } from '../services/directoryService';
 import { calculateDistance, formatDistance, getProximityBadge } from '../utils/distanceCalculator';
 import { getWhatsAppUrl, normalizeDirectoryText } from '../utils/directoryUtils';
 import { useCountryPack } from '../context/CountryPackContext';
+import { useAuth } from '../context/AuthContext';
+import { canAccessDirectDirectoryContacts } from '../utils/premium';
+import { checkActionRateLimit, submitAbuseReport } from '../utils/antiScamService';
+import AntiScamBanner from '../components/common/AntiScamBanner';
 import PartnerLeadModal from '../components/directory/PartnerLeadModal';
 
 const OrganizationDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { activePack } = useCountryPack();
+  const canSeeDirectContacts = canAccessDirectDirectoryContacts(user);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [showLeadModal, setShowLeadModal] = useState(false);
+  const [showReportBox, setShowReportBox] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reportStatus, setReportStatus] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchOrganization = async () => {
@@ -228,7 +239,7 @@ const OrganizationDetail = () => {
               )}
             </div>
 
-            {/* Contact Buttons */}
+            {/* Contact Buttons (Anti-scraping : coordonnées directes réservées Exploitant/Investisseur + fiches vérifiées) */}
             <div className="flex flex-wrap gap-3 mt-6">
               <button
                 type="button"
@@ -239,36 +250,50 @@ const OrganizationDetail = () => {
                 Demander un devis / Mise en relation
               </button>
 
-              {waUrl && (
-                <a
-                  href={waUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-emerald-600 hover:text-white transition-all flex items-center gap-2"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  WhatsApp Direct
-                </a>
-              )}
+              {canSeeDirectContacts && organization.is_verified ? (
+                <>
+                  {waUrl && (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-emerald-600 hover:text-white transition-all flex items-center gap-2"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      WhatsApp Direct
+                    </a>
+                  )}
 
-              {organization.contact_phone && (
-                <a
-                  href={`tel:${organization.contact_phone}`}
-                  className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-2"
-                >
-                  <Phone className="h-4 w-4" />
-                  Appeler
-                </a>
-              )}
+                  {organization.contact_phone && (
+                    <a
+                      href={`tel:${organization.contact_phone}`}
+                      className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-2"
+                    >
+                      <Phone className="h-4 w-4" />
+                      Appeler
+                    </a>
+                  )}
 
-              {organization.contact_email && (
-                <a
-                  href={`mailto:${organization.contact_email}`}
-                  className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-2"
-                >
-                  <Mail className="h-4 w-4" />
-                  Email
-                </a>
+                  {organization.contact_email && (
+                    <a
+                      href={`mailto:${organization.contact_email}`}
+                      className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-2"
+                    >
+                      <Mail className="h-4 w-4" />
+                      Email
+                    </a>
+                  )}
+                </>
+              ) : (
+                (waUrl || organization.contact_phone || organization.contact_email) && (
+                  <Link
+                    to="/premium"
+                    className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-4 py-2.5 rounded-xl font-bold text-xs hover:border-emerald-500 transition-colors flex items-center gap-2"
+                  >
+                    <Lock className="h-3.5 w-3.5 text-amber-500" />
+                    Contacts directs protégés (Pack Exploitant)
+                  </Link>
+                )
               )}
 
               {organization.website && (
@@ -282,7 +307,68 @@ const OrganizationDetail = () => {
                   Site web
                 </a>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowReportBox((v) => !v);
+                  setReportStatus(null);
+                }}
+                className="bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 px-3.5 py-2.5 rounded-xl font-bold text-xs hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-colors flex items-center gap-1.5"
+              >
+                <Flag className="h-3.5 w-3.5" />
+                Signaler un abus
+              </button>
             </div>
+
+            {showReportBox && (
+              <div className="mt-4 p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-800 space-y-3">
+                <p className="text-xs font-black text-rose-900 dark:text-rose-200 uppercase tracking-wider">
+                  Signaler cette fiche (usurpation, demande d’argent suspecte, faux contact)
+                </p>
+                {reportStatus ? (
+                  <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{reportStatus}</p>
+                ) : (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const limit = checkActionRateLimit('abuse_report', 5);
+                      if (!limit.allowed) {
+                        setReportStatus('Limite de signalements atteinte pour aujourd’hui.');
+                        return;
+                      }
+                      await submitAbuseReport({
+                        target_type: 'organization',
+                        target_name: organization.name,
+                        target_id: organization.id,
+                        reason: reportReason.trim(),
+                        reporter_contact: user?.email || undefined,
+                      });
+                      setReportReason('');
+                      setReportStatus('✓ Signalement enregistré. Notre équipe sécurité vérifie cette fiche.');
+                    }}
+                    className="flex flex-col sm:flex-row gap-2"
+                  >
+                    <input
+                      type="text"
+                      required
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      placeholder="Expliquez brièvement le comportement suspect…"
+                      className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 text-xs font-medium text-slate-900 dark:text-white outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black uppercase tracking-wider shrink-0"
+                    >
+                      Envoyer
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            <AntiScamBanner compact className="mt-5" />
           </div>
         </div>
       </div>
