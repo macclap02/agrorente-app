@@ -1,12 +1,30 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ThermometerSnowflake, Tractor, Info, Calculator, Zap, ShieldCheck, CheckCircle } from 'lucide-react';
+import {
+  ArrowLeft,
+  ThermometerSnowflake,
+  Tractor,
+  Info,
+  Calculator,
+  Zap,
+  ShieldCheck,
+  CheckCircle,
+  Briefcase,
+  Globe2,
+  ArrowRight,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { crops } from '../data/crops';
 import { calculateColdRoomSizing } from '../services/coldChainService';
+import { MachineryBrokerageModal } from '../components/brokerage/MachineryBrokerageModal';
+import { SeniorPartnerModal } from '../components/brokerage/SeniorPartnerModal';
+import { useCountryPack } from '../context/CountryPackContext';
 
 const EquipmentInvestment = () => {
+  const { activePack } = useCountryPack();
   const [area, setArea] = useState('2');
   const [selectedCrop, setSelectedCrop] = useState('');
+  const [isBrokerageOpen, setIsBrokerageOpen] = useState(false);
+  const [isSeniorPartnerOpen, setIsSeniorPartnerOpen] = useState(false);
 
   // 1. Calcul Automatique de la Taille
   const getSizingResult = () => {
@@ -35,8 +53,8 @@ const EquipmentInvestment = () => {
           <span className="text-emerald-600">multipliez vos marges.</span>
         </h1>
         <p className="text-lg text-slate-600 dark:text-slate-400 max-w-3xl mx-auto">
-          En Afrique de l'Ouest, l'absence de mécanisation et de chaîne du froid entraîne jusqu'à 40% de pertes post-récolte. 
-          Agrorente Africa vous donne accès aux meilleurs équipements du marché.
+          En Afrique, l'absence de mécanisation et de chaîne du froid entraîne jusqu'à 40 % de pertes post-récolte.
+          AgroRente Africa et son Desk de Courtage (Bénin &amp; Partenaires Agréés) vous donnent accès aux meilleurs équipements avec accompagnement exonération douanière et financement.
         </p>
       </div>
 
@@ -64,9 +82,16 @@ const EquipmentInvestment = () => {
               Exonération Douanière (Code des investissements)
             </li>
           </ul>
-          <div className="mt-auto">
-            <Link to="/simulator" className="w-full inline-block text-center py-3 px-6 bg-slate-900 dark:bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-800 transition-colors">
-              Simuler ma mécanisation
+          <div className="mt-auto flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsBrokerageOpen(true)}
+              className="flex-1 py-3 px-5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-sm transition-colors"
+            >
+              Demander un devis courtage
+            </button>
+            <Link to="/simulator" className="py-3 px-5 bg-slate-900 dark:bg-slate-800 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors text-center">
+              Simuler ROI
             </Link>
           </div>
         </div>
@@ -274,6 +299,52 @@ const EquipmentInvestment = () => {
           </div>
         </div>
       </div>
+
+      {/* Bloc Sobre Desk Courtage Bénin & Réseau Partenaires Seniors Pays */}
+      <div className="mt-12 rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white p-8 border border-emerald-500/30 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="space-y-2.5 max-w-2xl">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase tracking-wider border border-emerald-400/30">
+            <Globe2 className="h-3.5 w-3.5" /> Accompagnement Desk Bénin &amp; Partenaires Agréés
+          </div>
+          <h3 className="text-2xl font-black text-white">
+            Importation de matériel agricole, exonérations douanières &amp; réseau pays
+          </h3>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Notre Desk Courtage basé au Bénin coordonne les commandes constructeurs et s’appuie sur des partenaires seniors locaux pour l’interface administrative, le financement et le suivi terrain dans chaque pays.
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsBrokerageOpen(true)}
+            className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-all"
+          >
+            Lancer une demande de courtage <ArrowRight className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsSeniorPartnerOpen(true)}
+            className="px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-all"
+          >
+            <Briefcase className="h-4 w-4 text-emerald-300" />
+            Devenir Partenaire Senior Pays
+          </button>
+        </div>
+      </div>
+
+      <MachineryBrokerageModal
+        isOpen={isBrokerageOpen}
+        onClose={() => setIsBrokerageOpen(false)}
+        preselectedAreaHa={parseFloat(area) || 2}
+        cropId={selectedCrop || undefined}
+        country={activePack?.countryName || 'Bénin'}
+      />
+
+      <SeniorPartnerModal
+        isOpen={isSeniorPartnerOpen}
+        onClose={() => setIsSeniorPartnerOpen(false)}
+        defaultCountry={activePack?.countryName || 'Bénin'}
+      />
     </div>
   );
 };

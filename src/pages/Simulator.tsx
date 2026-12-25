@@ -135,27 +135,27 @@ const Simulator: React.FC<SimulatorProps> = ({ forcedMode }) => {
           Concevez votre <span className="text-emerald-600 dark:text-emerald-400">Exploitation Agricole</span>
         </h1>
         <p className="text-slate-600 dark:text-slate-400 max-w-2xl text-lg mx-auto font-medium">
-          Commencez par parceller votre terrain en lots synergiques (arbres + légumineuses, 3 Sœurs) ou évaluez directement la rentabilité d'une filière.
+          Architectez votre exploitation selon votre profil de projet (maraîchage, verger, vivrier, ferme intégrée ou export) ou lancez directement un audit sur une filière.
         </p>
       </header>
 
-      {/* Mise en avant UX du Parcellage dès le premier choix */}
+      {/* Mise en avant UX du Studio de Parcellage Adaptatif dès le premier choix */}
       <div className="bg-gradient-to-br from-slate-900 via-teal-950 to-emerald-950 rounded-[2rem] p-7 sm:p-9 border-2 border-teal-500/50 shadow-2xl relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="bg-teal-500 text-slate-950 text-[11px] font-black uppercase px-3 py-1 rounded-full tracking-widest">
-                Recommandé dès 1 ha · Ouvert à tous
+                Recommandé dès 0,5 ha · Adapté à votre profil
               </span>
               <span className="text-xs font-bold text-teal-200">
-                🌳 Arbres + Légumineuses · 🌽🫘🎃 3 Sœurs · 🥃 Valorisations mondiales
+                🥬 Maraîchage · 🌳 Verger · 🌾 Vivrier · 🐟 Ferme Intégrée · 🚢 Export
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Studio de Parcellage & Agroécologie Multi-Cultures
+              Studio d’Architecture &amp; Parcellage d’Exploitation
             </h2>
             <p className="text-sm sm:text-base text-teal-100/85 leading-relaxed">
-              Découpez votre terrain en lots complémentaires avant d'investir : intercalez vos vergers avec soja ou niébé pour enrichir le sol, détectez automatiquement les plantes compagnes ou concurrentes, et consolidez votre calendrier Gantt & trésorerie.
+              Choisissez votre modèle de projet ou composez vos lots librement : le copilote calcule votre bilan hydrique, équilibre votre trésorerie, détecte les conflits de cultures et n’active que les synergies réellement adaptées à votre exploitation.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
@@ -164,14 +164,14 @@ const Simulator: React.FC<SimulatorProps> = ({ forcedMode }) => {
               onClick={() => navigate('/parcellage')}
               className="px-7 py-4 rounded-2xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-black uppercase tracking-widest text-xs transition-colors flex items-center justify-center gap-2 shadow-xl"
             >
-              <Layers className="w-4 h-4" /> Ouvrir le Parcellage <ArrowRight className="w-4 h-4" />
+              <Layers className="w-4 h-4" /> Ouvrir le Studio Parcellage <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => navigate('/parcellage?preset=3sisters')}
+              onClick={() => setMode('free')}
               className="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
             >
-              🌽🫘🎃 Démarrer en 3 Sœurs
+              Diagnostic rapide 1 filière
             </button>
           </div>
         </div>

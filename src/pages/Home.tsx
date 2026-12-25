@@ -10,6 +10,7 @@ import {
   Landmark,
   Sparkles,
   Layers,
+  Globe2,
 } from 'lucide-react';
 import { resolveAssetUrl } from '../utils/assetsUrl';
 import { useCountryPack } from '../context/CountryPackContext';
@@ -68,7 +69,7 @@ const EQUIPMENT_SLIDES = [
 ];
 
 const Home = () => {
-  const { activePack } = useCountryPack();
+  const { activePack, availablePacks, setActivePackId } = useCountryPack();
   const [currentSlide, setCurrentSlide] = useState(0);
 
   // Auto-advance slide every 3.5 seconds
@@ -85,9 +86,9 @@ const Home = () => {
   const features = [
     {
       icon: Layers,
-      title: 'Parcellage & Agroécologie',
+      title: 'Parcellage & Architecture Ferme',
       description:
-        'Découpez votre terrain en lots synergiques : arbres + légumineuses (soja/niébé), plantes compagnes/concurrentes et 3 Sœurs.',
+        'Concevez votre découpage parcellaire selon votre profil (maraîchage, verger, vivrier, ferme intégrée ou export) avec copilote agroécologique.',
       link: '/parcellage',
       color: 'text-teal-600 dark:text-teal-400',
     },
@@ -134,8 +135,8 @@ const Home = () => {
             Propulsez votre <span className="text-emerald-400">Révolution Agricole</span>
           </h1>
           <p className="text-lg md:text-xl text-emerald-50 mb-10 opacity-90 animate-slideUp delay-200">
-            L'intelligence des données au service des agriculteurs d'Afrique de l'Ouest.
-            Simulez, analysez et cultivez la réussite.
+            L'intelligence agro-économique au service des exploitants et investisseurs africains.
+            Parcelez, simulez et équipez votre projet en toute sérénité.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center animate-slideUp delay-300">
             <Link to="/parcellage" className="btn-primary inline-flex items-center justify-center gap-2">
@@ -152,8 +153,45 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Bandeau Stratégique Country Pack Actif (ex. AgriConnect Bénin 2033, Togo ZAAP, CI PNIA, Sénégal DER) */}
-      {activePack && (
+      {/* Bandeau Pan-Africain neutre par défaut OU Programme National si activé */}
+      {!activePack ? (
+        <section className="rounded-3xl bg-white dark:bg-slate-900 p-6 md:p-8 shadow-xl border border-slate-200/80 dark:border-slate-800 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-black uppercase tracking-wider border border-emerald-200 dark:border-emerald-800">
+                <Globe2 className="h-3.5 w-3.5" />
+                Plateforme Pan-Africaine · Accompagnement Desk Bénin &amp; Partenaires Agréés
+              </span>
+              <h2 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                Adaptez vos simulations aux dispositifs fiscaux &amp; agricoles de votre pays
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                Tous les pays africains sont pris en charge avec leur devise et un simulateur de crédit bonifié / subvention personnalisable. Activez un programme national pré-paramétré en un clic si besoin :
+              </p>
+            </div>
+            <Link
+              to="/equipment-investment"
+              className="shrink-0 px-5 py-3 rounded-2xl bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-all"
+            >
+              <Landmark className="h-4 w-4" />
+              Desk Courtage &amp; Équipements
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {availablePacks.map((pack) => (
+              <button
+                key={pack.id}
+                type="button"
+                onClick={() => setActivePackId(pack.id)}
+                className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 text-xs font-bold text-slate-800 dark:text-slate-200 transition-all inline-flex items-center gap-1.5"
+              >
+                <span>{pack.flagEmoji}</span>
+                <span>{pack.programShortBadge}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
         <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-teal-950 text-white p-6 md:p-10 shadow-2xl border border-emerald-500/30 space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-2 max-w-3xl">

@@ -33,15 +33,13 @@ import { useDirectory } from '../../hooks/useDirectory';
 import RecommendedProviders from './RecommendedProviders';
 import { getWeatherData, WeatherData } from '../../services/weatherApi';
 import { quotaService } from '../../services/quotaService';
-import { alertService, Alert } from '../../services/alertService';
-import { biomassService, BiomassRecommendation } from '../../services/biomassService';
 import { coproductsService } from '../../services/coproductsService';
 import PremiumBusinessPlan from '../business-plan/BusinessPlanDashboard';
 import Logo from '../Logo';
 import CoproductsSelector from './CoproductsSelector';
 import AgroecologyInsightsCard from './AgroecologyInsightsCard';
 import { calculatePiscicultureViability, PiscicultureInput, PiscicultureCycleResult } from '../../services/piscicultureService';
-import { generateZoningRecommendations, ZoningResult } from '../../services/parcelZoningService';
+import { generateZoningRecommendations } from '../../services/parcelZoningService';
 import { LoadingState } from '../common/LoadingState';
 import { useCountryPack } from '../../context/CountryPackContext';
 import { getPriorityCropPolicy } from '../../packs';
@@ -87,10 +85,6 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
     const [piscicultureTech, setPiscicultureTech] = useState<'debutant' | 'intermediaire' | 'expert'>('intermediaire');
     const [piscicultureSystem, setPiscicultureSystem] = useState<'bacs_hors_sol' | 'etangs_terre' | 'cages_flottantes' | 'aquaponie'>('bacs_hors_sol');
 
-    // État pour le zonage multi-parcellaire
-    const [useZoning, setUseZoning] = useState(false);
-    const [zoningResult, setZoningResult] = useState<ZoningResult | null>(null);
-
     // New State for Interactive Flow
     const [step, setStep] = useState<'input' | 'diagnostic' | 'audit'>('input');
     const [diagnosticData, setDiagnosticData] = useState<any>(null);
@@ -109,8 +103,6 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
     const [msg, setMsg] = useState<{ type: 'success' | 'error', text: string } | null>(null);
     const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
     const [isExporting, setIsExporting] = useState(false);
-    const [alerts, setAlerts] = useState<Alert[]>([]);
-    const [biomassReco, setBiomassReco] = useState<BiomassRecommendation | null>(null);
 
     // Calcul SYNCHRONE (useMemo) — remplace useEffect pour éviter la fermeture stale
     const classicCrops = useMemo(() => allCrops.filter(c => c.category === 'conventional'), []);
@@ -672,13 +664,6 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
             setRes(r);
             setAuditError(null);
             setWeatherData(diagnosticData.weather);
-
-            // Generate Alerts & Biomass
-            console.log('[Audit] Génération des alertes...');
-            const [lat, lon] = gps.split(',').map((s: string) => parseFloat(s.trim()));
-            const cropName = allCrops.find(c => c.id === finalCropId)?.name;
-            setAlerts(alertService.getAllAlerts(diagnosticData.weather, diagnosticData.soil, cropName));
-            setBiomassReco(biomassService.analyzeBiomassOpportunity(lat, lon, parseFloat(area || '1'), country));
 
             const cropSimPayload = {
                 id: `poc-sim-${Date.now()}`,

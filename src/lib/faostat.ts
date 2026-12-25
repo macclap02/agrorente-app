@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { pb, isPocketBaseConfigured } from './pocketbase';
 
 const BASE_URL = 'https://fenixservices.fao.org/faostat/api/v1/en/data/QC';
@@ -118,26 +117,33 @@ export const getFAOStatData = async (
     }
   }
 
-  // 2. Appel API FAOSTAT avec timeout court (pas de retry bloquant)
+  // 2. Appel API FAOSTAT avec timeout court via fetch natif (sans dépendance axios)
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
   try {
-    const response = await axios.get(BASE_URL, {
-      params: {
-        area: countryCode,
-        item: cropCode,
-        element: elementCode,
-        year: `${startYear}:${endYear}`,
-        show_codes: false,
-        output_type: 'json',
-      },
-      timeout: 4000,
+    const query = new URLSearchParams({
+      area: countryCode,
+      item: cropCode,
+      element: elementCode,
+      year: `${startYear}:${endYear}`,
+      show_codes: 'false',
+      output_type: 'json',
     });
+    const response = await fetch(`${BASE_URL}?${query.toString()}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      memoryCache.set(cacheKey, []);
+      return [];
+    }
+    const payload = await response.json();
 
-    if (!response.data?.data || !Array.isArray(response.data.data)) {
+    if (!payload?.data || !Array.isArray(payload.data)) {
       memoryCache.set(cacheKey, []);
       return [];
     }
 
-    const formattedData: (FAOStatData & { element: string })[] = response.data.data
+    const formattedData: (FAOStatData & { element: string })[] = payload.data
       .map((item: FAOApiItem) => ({
         year: Number(item.year),
         value: Number(item.value),
@@ -166,6 +172,8 @@ export const getFAOStatData = async (
   } catch {
     memoryCache.set(cacheKey, []);
     return [];
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 

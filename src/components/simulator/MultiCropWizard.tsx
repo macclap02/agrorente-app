@@ -9,6 +9,7 @@ import {
   Calendar,
   CheckCircle2,
   Compass,
+  Droplets,
   Globe2,
   Layers,
   Loader2,
@@ -19,6 +20,8 @@ import {
   Sprout,
   Trash2,
   TrendingUp,
+  Users,
+  Wallet,
   XCircle,
 } from 'lucide-react';
 import {
@@ -43,13 +46,16 @@ import {
 } from '../../services/portfolioRecommenderService';
 import { runConsolidatedMultiCropAudit } from '../../services/multiCropAuditService';
 import {
-  analyzeSelectedCropsInteractions,
-  buildAgroforestryLegumePreset,
   buildThreeSistersPreset,
-  getThreeSistersRolesForCrop,
   getTreeLegumeIntercropPlan,
   THREE_SISTERS_ROLE_META,
 } from '../../services/agroecologyService';
+import {
+  analyzeFarmArchitecture,
+  buildArchetypeBlueprint,
+  FARM_ARCHETYPES,
+  type FarmProjectArchetype,
+} from '../../services/farmArchitectureService';
 import type { SoilType } from '../../services/cropSoilClimateMatcher';
 import type {
   ConsolidatedAuditResult,
@@ -62,8 +68,9 @@ import type {
   WaterAccessType,
 } from '../../types/multiCrop';
 import type { MarketOutlet } from '../../services/marketIntelligenceService';
-
+import { formatCurrency, getCurrencyForCountry } from '../../utils/currencyUtils';
 import { useAuth } from '../../context/AuthContext';
+import { useCountryPack } from '../../context/CountryPackContext';
 import { listUserParcels, saveUserProjection } from '../../services/landWorkspaceService';
 import type { LandParcel } from '../../types/workspace';
 
@@ -91,8 +98,21 @@ const LOT_COLORS = [
 
 const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
 
-const fmtFcfa = (v: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(v)) + ' FCFA';
+function resolveInitialArchetype(
+  initialPreset?: '3sisters' | 'agroforestry',
+  initialCropId?: string
+): FarmProjectArchetype {
+  if (initialPreset === '3sisters') return 'staple_resilience';
+  if (initialPreset === 'agroforestry') return 'orchard_agroforestry';
+  if (initialCropId) {
+    const crop = allCrops.find((c) => c.id === initialCropId);
+    if (crop?.category === 'livestock' || crop?.category === 'pisciculture') return 'integrated_circular';
+    if (crop && isPerennialCrop(crop.id)) return 'orchard_agroforestry';
+    if (crop && isShortCycleCrop(crop.id)) return 'market_gardening';
+    return 'custom';
+  }
+  return 'custom';
+}
 
 const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
   initialLandId,
@@ -105,6 +125,11 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
   onSwitchToMono,
 }) => {
   const { user } = useAuth();
+  const { activePack } = useCountryPack();
+
+  const [selectedArchetype, setSelectedArchetype] = useState<FarmProjectArchetype>(() =>
+    resolveInitialArchetype(initialPreset, initialCropId)
+  );
   const [soilTexture, setSoilTexture] = useState<SoilType>(initialSoilTexture || 'limoneux');
   const [phase, setPhase] = useState<WizardPhase>(() =>
     initialPreset || initialCropId ? 'editor' : 'orientation'
@@ -116,7 +141,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
 
   const [answers, setAnswers] = useState<OrientationAnswers>({
     mode: initialPreset || initialCropId ? 'multi_custom' : 'multi_recommended',
-    country: initialCountry || 'Bénin',
+    country: initialCountry || activePack?.countryName || 'Bénin',
     totalAreaHa: initialAreaHa && initialAreaHa > 0 ? initialAreaHa : 3,
     budgetFcfa: 3500000,
     waterSource: initialWaterSource || 'borehole',
@@ -134,113 +159,56 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
     const area = initialAreaHa && initialAreaHa > 0 ? initialAreaHa : 3;
     const water: WaterAccessType = initialWaterSource || 'borehole';
     const soil: SoilType = initialSoilTexture || 'limoneux';
-
-    if (initialPreset === '3sisters') {
-      return buildThreeSistersPreset(area, water, water === 'rain' && soil === 'sableux');
-    }
-    if (initialPreset === 'agroforestry') {
-      return buildAgroforestryLegumePreset(area, water, soil, initialCropId);
-    }
-    if (initialCropId) {
-      const primaryCrop = allCrops.find((c) => c.id === initialCropId);
-      if (primaryCrop && isPerennialCrop(primaryCrop.id)) {
-        return buildAgroforestryLegumePreset(area, water, soil, primaryCrop.id);
-      }
-      if (primaryCrop && getThreeSistersRolesForCrop(primaryCrop.id).length > 0) {
-        return buildThreeSistersPreset(area, water, primaryCrop.id === 'sorgho' || primaryCrop.id === 'mil');
-      }
-      if (primaryCrop && primaryCrop.category !== 'livestock' && primaryCrop.category !== 'pisciculture') {
-        const round2 = (v: number) => Math.max(0.1, Math.round(v * 100) / 100);
-        const lot1 = round2(area * 0.45);
-        const lot2 = round2(area * 0.35);
-        const lot3 = round2(Math.max(0.1, area - lot1 - lot2));
-        return [
-          {
-            id: 'lot-1',
-            label: `Lot 1 — ${primaryCrop.name} (Culture choisie)`,
-            kind: 'crop',
-            areaHa: lot1,
-            cropId: primaryCrop.id,
-            waterAccess: water,
-            startMonth: 2,
-          },
-          {
-            id: 'lot-2',
-            label: 'Lot 2 — Niébé (Fixateur d’azote)',
-            kind: 'crop',
-            areaHa: lot2,
-            cropId: 'niebe',
-            waterAccess: water,
-            startMonth: 5,
-          },
-          {
-            id: 'lot-3',
-            label: 'Lot 3 — Maïs (Céréale / Brise-vent)',
-            kind: 'crop',
-            areaHa: lot3,
-            cropId: 'mais',
-            waterAccess: water,
-            startMonth: 4,
-          },
-        ];
-      }
-    }
-
-    return [
-      {
-        id: 'lot-1',
-        label: 'Lot 1 — Verger Anacarde + Soja intercalaire',
-        kind: 'crop',
-        areaHa: 1.5,
-        cropId: 'anacarde_benin',
-        waterAccess: 'rain',
-        startMonth: 5,
-        intercropId: 'soja',
-      },
-      {
-        id: 'lot-2',
-        label: 'Lot 2 — Maraîchage Tomate (Trésorerie)',
-        kind: 'crop',
-        areaHa: 0.5,
-        cropId: 'tomate-contre-saison',
-        waterAccess: 'borehole',
-        startMonth: 2,
-        successionCropId: 'oignon-contre-saison',
-      },
-      {
-        id: 'lot-3',
-        label: 'Lot 3 — Maïs + Niébé (Vivrier & azote)',
-        kind: 'crop',
-        areaHa: 1,
-        cropId: 'mais',
-        waterAccess: 'rain',
-        startMonth: 4,
-        successionCropId: 'niebe',
-      },
-    ];
+    const startArch = resolveInitialArchetype(initialPreset, initialCropId);
+    return buildArchetypeBlueprint(startArch, {
+      totalAreaHa: area,
+      waterSource: water,
+      soilTexture: soil,
+      primaryCropId: initialCropId,
+    });
   });
 
   const [audit, setAudit] = useState<ConsolidatedAuditResult | null>(null);
   const [activeTab, setActiveTab] = useState<'global' | string>('global');
 
+  const activeCurrency = useMemo(() => getCurrencyForCountry(answers.country), [answers.country]);
+  const fmtMoney = (v: number) => formatCurrency(Math.round(v), activeCurrency);
+
   useEffect(() => {
-    if (!user?.id) return;
-    listUserParcels(user.id).then((list) => {
-      setUserParcels(list);
-      const matched = initialLandId ? list.find((p) => p.id === initialLandId) : list[0];
-      if (matched) {
-        setTargetParcelId(matched.id);
-        if (initialLandId) {
-          setAnswers((prev) => ({
-            ...prev,
-            country: matched.country || prev.country,
-            totalAreaHa: matched.areaHa || prev.totalAreaHa,
-            waterSource: matched.waterAccess || prev.waterSource,
-          }));
+    const uid = user?.id || 'poc-guest';
+    listUserParcels(uid)
+      .then((list) => {
+        setUserParcels(list);
+        const matched = initialLandId ? list.find((p) => p.id === initialLandId) : list[0];
+        if (matched) {
+          setTargetParcelId(matched.id);
+          if (initialLandId) {
+            setAnswers((prev) => ({
+              ...prev,
+              country: matched.country || prev.country,
+              totalAreaHa: matched.areaHa || prev.totalAreaHa,
+              waterSource: matched.waterAccess || prev.waterSource,
+            }));
+          }
         }
-      }
-    });
+      })
+      .catch(() => setUserParcels([]));
   }, [user?.id, initialLandId]);
+
+  const handleLoadFromParcel = (parcelId: string) => {
+    setTargetParcelId(parcelId);
+    const parcel = userParcels.find((p) => p.id === parcelId);
+    if (!parcel) return;
+    setAnswers((prev) => ({
+      ...prev,
+      country: parcel.country || prev.country,
+      totalAreaHa: parcel.areaHa || prev.totalAreaHa,
+      waterSource: parcel.waterAccess || prev.waterSource,
+    }));
+    if (parcel.soilType) {
+      setSoilTexture(parcel.soilType as SoilType);
+    }
+  };
 
   const handleSaveAuditToParcel = () => {
     if (!audit || !user?.id) return;
@@ -248,7 +216,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
       id: '',
       userId: user.id,
       parcelId: targetParcelId || undefined,
-      title: `Plan multi-cultures (${audit.compartments.length} lots · ${audit.totalAreaHa} ha)`,
+      title: `Plan ${architecture.archetypeMeta.shortTitle} (${audit.compartments.length} lots · ${audit.totalAreaHa} ha)`,
       mode: 'multi',
       country: audit.country,
       areaHa: audit.totalAreaHa,
@@ -269,41 +237,71 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
     () => Math.round(compartments.reduce((s, c) => s + (Number(c.areaHa) || 0), 0) * 100) / 100,
     [compartments]
   );
-  const areaDiff = Math.round((answers.totalAreaHa - allocatedArea) * 100) / 100;
 
-  // Analyse agroécologique temps réel sur l'ensemble des cultures retenues (lots + intercalaires)
-  const liveAgroecology = useMemo(() => {
-    const ids = compartments.flatMap((c) => [c.cropId, c.intercropId].filter(Boolean) as string[]);
-    return analyzeSelectedCropsInteractions(ids, soilTexture);
-  }, [compartments, soilTexture]);
+  // Diagnostic global & contextuel d'architecture parcellaire
+  const architecture = useMemo(
+    () =>
+      analyzeFarmArchitecture(compartments, {
+        totalAreaHa: answers.totalAreaHa,
+        waterSource: answers.waterSource,
+        soilTexture,
+        selectedArchetype,
+      }),
+    [compartments, answers.totalAreaHa, answers.waterSource, soilTexture, selectedArchetype]
+  );
 
-  const handleApplyThreeSistersPreset = () => {
-    const preset = buildThreeSistersPreset(
-      answers.totalAreaHa,
-      answers.waterSource,
-      answers.waterSource === 'rain' && soilTexture === 'sableux'
-    );
-    setCompartments(preset);
+  const areaWithInfra = Math.round((allocatedArea + architecture.infrastructureReserveHa) * 100) / 100;
+  const areaDiff = Math.round((answers.totalAreaHa - areaWithInfra) * 100) / 100;
+
+  const handleChooseArchetype = (archetype: FarmProjectArchetype) => {
+    const meta = FARM_ARCHETYPES.find((a) => a.id === archetype);
+    setSelectedArchetype(archetype);
+    if (meta) {
+      setAnswers((prev) => ({
+        ...prev,
+        objective: meta.defaultObjective,
+        horizon: meta.defaultHorizon,
+        mode: 'multi_custom',
+      }));
+    }
+    const nextLots = buildArchetypeBlueprint(archetype, {
+      totalAreaHa: answers.totalAreaHa,
+      waterSource: answers.waterSource,
+      soilTexture,
+      primaryCropId: initialCropId,
+    });
+    setCompartments(nextLots);
     setPhase('editor');
   };
 
-  const handleApplyAgroforestryPreset = () => {
-    const preset = buildAgroforestryLegumePreset(answers.totalAreaHa, answers.waterSource, soilTexture, initialCropId);
-    setCompartments(preset);
-    setPhase('editor');
+  const handleApplyThreeSisters = () => {
+    const usable = Math.max(0.25, Math.round(answers.totalAreaHa * 0.92 * 100) / 100);
+    setSelectedArchetype('staple_resilience');
+    setCompartments(
+      buildThreeSistersPreset(
+        usable,
+        answers.waterSource,
+        answers.waterSource === 'rain' && soilTexture === 'sableux'
+      )
+    );
   };
 
   const addSpecificCropLot = (cropIdToAdd: string, labelSuffix?: string) => {
     const cropObj = allCrops.find((c) => c.id === cropIdToAdd);
     if (!cropObj) return;
     const idx = compartments.length + 1;
-    const remaining = Math.max(0.25, Math.round((answers.totalAreaHa - allocatedArea) * 100) / 100);
+    const remaining = Math.max(0.2, Math.round((answers.totalAreaHa - allocatedArea) * 100) / 100);
     setCompartments((prev) => [
       ...prev,
       {
         id: `lot-${Date.now()}-${cropIdToAdd}`,
         label: `Lot ${idx} — ${cropObj.name}${labelSuffix ? ` (${labelSuffix})` : ''}`,
-        kind: cropObj.category === 'pisciculture' ? 'pisciculture' : cropObj.category === 'livestock' ? 'livestock' : 'crop',
+        kind:
+          cropObj.category === 'pisciculture'
+            ? 'pisciculture'
+            : cropObj.category === 'livestock'
+              ? 'livestock'
+              : 'crop',
         areaHa: remaining,
         cropId: cropObj.id,
         waterAccess: answers.waterSource,
@@ -324,6 +322,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
   };
 
   const handleSelectPortfolio = (p: RecommendedPortfolio) => {
+    setSelectedArchetype('custom');
     setCompartments(p.compartments);
     setPhase('editor');
   };
@@ -416,7 +415,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      {/* Barre de progression du parcours */}
+      {/* Barre de progression du Studio */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
@@ -424,13 +423,13 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
           </div>
           <div>
             <p className="text-xs font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-              Audit Multi-Cultures · Ouvert à tous
+              Studio d’Architecture &amp; Parcellage · {answers.country} ({activeCurrency})
             </p>
             <h2 className="text-lg font-black text-slate-900 dark:text-white leading-tight">
-              {phase === 'orientation' && 'Étape 0 — Comment exploiter votre parcelle ?'}
-              {phase === 'questionnaire' && 'Votre profil & besoins de marché'}
-              {phase === 'portfolios' && `3 portefeuilles recommandés pour : ${answers.country}`}
-              {phase === 'editor' && 'Compartimentage de la parcelle (lots & ateliers)'}
+              {phase === 'orientation' && 'Étape 1 — Identifiez le profil de votre projet agricole'}
+              {phase === 'questionnaire' && 'Recommandation par les marchés & contraintes terrain'}
+              {phase === 'portfolios' && `3 architectures recommandées pour : ${answers.country}`}
+              {phase === 'editor' && `Plan d’exploitation — ${architecture.archetypeMeta.title}`}
               {phase === 'audit' && `Audit Consolidé — ${answers.country}`}
             </h2>
           </div>
@@ -452,114 +451,208 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
         </div>
       </div>
 
-      {/* ÉTAPE 0 : ORIENTATION */}
+      {/* ÉTAPE 1 : ORIENTATION GLOBALE PAR PROFIL DE PROJET */}
       {phase === 'orientation' && (
-        <div className="space-y-6">
-          {/* Raccourcis modèles agroécologiques 1 clic */}
-          <div className="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 text-white rounded-3xl p-6 border border-emerald-700/50 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1 max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-300">
-                <Sparkles className="h-3.5 w-3.5" /> Modèles Agroécologiques prêts à parceller
-              </span>
-              <h3 className="text-xl font-black text-white">
-                Démarrez en 1 clic sur un parcellage synergique éprouvé
-              </h3>
-              <p className="text-xs text-emerald-100/80">
-                Intercalez vos arbres avec des légumineuses (soja, niébé, pois d’Angole) pour fixer l’azote ou appliquez
-                la dynamique des 3 Sœurs (Maïs + Niébé grimpant + Pastèque/Courge).
-              </p>
+        <div className="space-y-8">
+          {/* Paramètres terrain rapides dès l'entrée */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  Cadre de votre terrain
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Ajustez votre pays, votre surface et votre accès à l’eau : le plan généré s’adaptera instantanément.
+                </p>
+              </div>
+              {userParcels.length > 0 && (
+                <select
+                  aria-label="Importer une de mes parcelles"
+                  value={targetParcelId}
+                  onChange={(e) => handleLoadFromParcel(e.target.value)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-black text-emerald-800 dark:text-emerald-300"
+                >
+                  <option value="">Importer une parcelle enregistrée…</option>
+                  {userParcels.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      📍 {p.name} ({p.areaHa} ha · {p.country})
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
-            <div className="flex flex-wrap gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={handleApplyAgroforestryPreset}
-                className="px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider transition-all"
-              >
-                🌳🌱 Verger + Légumineuses
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyThreeSistersPreset}
-                className="px-4 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider transition-all"
-              >
-                🌽🫘🎃 Modèle 3 Sœurs
-              </button>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Pays</label>
+                <select
+                  value={answers.country}
+                  onChange={(e) => setAnswers((a) => ({ ...a, country: e.target.value }))}
+                  className="input-field !py-2.5 text-sm"
+                >
+                  {africanCountries.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                  Surface totale (ha)
+                </label>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0.25"
+                  value={answers.totalAreaHa}
+                  onChange={(e) =>
+                    setAnswers((a) => ({
+                      ...a,
+                      totalAreaHa: Math.max(0.25, parseFloat(e.target.value) || 0.25),
+                    }))
+                  }
+                  className="input-field !py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                  Source d’eau
+                </label>
+                <select
+                  value={answers.waterSource}
+                  onChange={(e) =>
+                    setAnswers((a) => ({ ...a, waterSource: e.target.value as WaterAccessType }))
+                  }
+                  className="input-field !py-2.5 text-sm"
+                >
+                  <option value="borehole">Forage / Irrigation permanente</option>
+                  <option value="river">Cours d’eau / Bas-fond</option>
+                  <option value="well">Puits</option>
+                  <option value="rain">Pluvial uniquement</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+                  Texture du sol
+                </label>
+                <select
+                  value={soilTexture}
+                  onChange={(e) => setSoilTexture(e.target.value as SoilType)}
+                  className="input-field !py-2.5 text-sm"
+                >
+                  <option value="limoneux">Limoneux (équilibré)</option>
+                  <option value="franco-sableux">Franco-sableux</option>
+                  <option value="sableux">Sableux (léger)</option>
+                  <option value="latéritique">Latéritique / Ferrugineux</option>
+                  <option value="argileux">Argileux (lourd)</option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-6">
-          <button
-            type="button"
-            onClick={onSwitchToMono}
-            className="group text-left p-7 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition-all shadow-sm hover:shadow-xl flex flex-col"
-          >
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-5 text-slate-700 dark:text-emerald-400">
-              <Sprout className="h-6 w-6" />
-            </div>
-            <span className="text-[11px] font-black uppercase tracking-widest text-slate-400 mb-1">Parcours A</span>
-            <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">Une seule culture</h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6 flex-1">
-              Vous avez déjà choisi votre filière unique (ex. 2 ha d'ananas ou 100 m³ de silures). Lancez l'audit
-              classique directement.
-            </p>
-            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Aller en Monoculture <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setAnswers((a) => ({ ...a, mode: 'multi_custom' }));
-              setPhase('editor');
-            }}
-            className="group text-left p-7 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition-all shadow-sm hover:shadow-xl flex flex-col"
-          >
-            <div className="w-12 h-12 rounded-2xl bg-sky-100 dark:bg-sky-900/40 flex items-center justify-center mb-5 text-sky-700 dark:text-sky-400">
-              <Layers className="h-6 w-6" />
-            </div>
-            <span className="text-[11px] font-black uppercase tracking-widest text-sky-600 mb-1">Parcours B</span>
-            <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">Je compose mes lots</h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6 flex-1">
-              Découpez votre terrain en plusieurs lots végétaux et ateliers (élevage, pisciculture) avec mutualisation
-              des équipements.
-            </p>
-            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-sky-600 dark:text-sky-400">
-              Ouvrir l'éditeur de lots <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setAnswers((a) => ({ ...a, mode: 'multi_recommended' }));
-              setPhase('questionnaire');
-            }}
-            className="group text-left p-7 rounded-3xl bg-gradient-to-br from-emerald-900 to-teal-900 text-white border-2 border-emerald-600 shadow-xl hover:shadow-2xl transition-all flex flex-col"
-          >
-            <div className="flex items-center justify-between mb-5">
-              <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center">
-                <Compass className="h-6 w-6 text-emerald-300" />
+          {/* 6 Archétypes d'Exploitation Africains */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 className="text-xl font-black text-slate-900 dark:text-white">
+                  Quel type d’exploitation souhaitez-vous concevoir ?
+                </h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                  Les recommandations agronomiques (rotations, intercalaires légumineuses, 3 Sœurs, boucles circulaires, chaîne du froid) s’activent uniquement selon votre profil.
+                </p>
               </div>
-              <span className="bg-emerald-500 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full tracking-wider">
-                Marchés Live
-              </span>
             </div>
-            <span className="text-[11px] font-black uppercase tracking-widest text-emerald-300 mb-1">Parcours C</span>
-            <h3 className="text-xl font-black mb-2">Conseillez-moi selon mon pays</h3>
-            <p className="text-sm text-emerald-100/85 leading-relaxed mb-6 flex-1">
-              Répondez à 6 questions : notre moteur croise les prix locaux (PAM / HDX), les déficits nationaux et vos
-              objectifs pour proposer 3 portefeuilles optimisés.
-            </p>
-            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-300">
-              Démarrer le questionnaire <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-            </span>
-          </button>
-        </div>
+
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {FARM_ARCHETYPES.map((arch) => (
+                <button
+                  key={arch.id}
+                  type="button"
+                  onClick={() => handleChooseArchetype(arch.id)}
+                  className="group text-left p-6 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition-all shadow-sm hover:shadow-xl flex flex-col"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span className="w-12 h-12 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-2xl border border-slate-100 dark:border-slate-700 group-hover:scale-105 transition-transform">
+                      {arch.icon}
+                    </span>
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800">
+                      {arch.badge}
+                    </span>
+                  </div>
+
+                  <h4 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors mb-1.5">
+                    {arch.title}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-2.5">
+                    {arch.idealAreaLabel} · {arch.idealWaterLabel}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-4 flex-1">
+                    {arch.summary}
+                  </p>
+
+                  <ul className="space-y-1 mb-5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {arch.keyLevers.slice(0, 2).map((lv, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                        <span>{lv}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    Architecturer ce modèle <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Alternatives : Recommandation par les marchés Live OU Monoculture */}
+          <div className="grid md:grid-cols-2 gap-5">
+            <button
+              type="button"
+              onClick={() => {
+                setAnswers((a) => ({ ...a, mode: 'multi_recommended' }));
+                setPhase('questionnaire');
+              }}
+              className="group text-left p-6 rounded-3xl bg-gradient-to-br from-emerald-900 to-teal-900 text-white border border-emerald-600 shadow-lg hover:shadow-xl transition-all flex items-center justify-between gap-4"
+            >
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-300">
+                  <Compass className="h-3.5 w-3.5" /> Assistant Marchés Live
+                </span>
+                <h4 className="text-lg font-black">Indécis ? Laissez les marchés de votre pays décider</h4>
+                <p className="text-xs text-emerald-100/85">
+                  Répondez à 6 questions : notre moteur croise les prix locaux, déficits nationaux et votre budget pour générer 3 portefeuilles.
+                </p>
+              </div>
+              <ArrowRight className="h-5 w-5 text-emerald-300 shrink-0 group-hover:translate-x-1 transition-transform" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onSwitchToMono}
+              className="group text-left p-6 rounded-3xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-400 transition-all flex items-center justify-between gap-4"
+            >
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  <Sprout className="h-3.5 w-3.5" /> Filière unique
+                </span>
+                <h4 className="text-lg font-black text-slate-900 dark:text-white">
+                  Vous préférez auditer une seule culture ou un seul atelier ?
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Passez directement au simulateur d’Audit Expert monoculture avec Business Plan 5 ans.
+                </p>
+              </div>
+              <ArrowRight className="h-5 w-5 text-slate-400 shrink-0 group-hover:translate-x-1 transition-transform" />
+            </button>
+          </div>
         </div>
       )}
 
-      {/* QUESTIONNAIRE MARCHÉ (PARCOURS C) */}
+      {/* QUESTIONNAIRE MARCHÉ */}
       {phase === 'questionnaire' && (
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 md:p-8 border border-slate-200 dark:border-slate-800 shadow-lg space-y-6">
           <div className="grid md:grid-cols-3 gap-5">
@@ -586,13 +679,15 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                 step="0.25"
                 min="0.25"
                 value={answers.totalAreaHa}
-                onChange={(e) => setAnswers((a) => ({ ...a, totalAreaHa: Math.max(0.25, parseFloat(e.target.value) || 0.25) }))}
+                onChange={(e) =>
+                  setAnswers((a) => ({ ...a, totalAreaHa: Math.max(0.25, parseFloat(e.target.value) || 0.25) }))
+                }
                 className="input-field"
               />
             </div>
             <div>
               <label className="block text-xs font-black uppercase tracking-wider text-slate-500 mb-2">
-                Budget disponible (FCFA)
+                Budget disponible ({activeCurrency})
               </label>
               <input
                 type="number"
@@ -633,8 +728,8 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
               >
                 <option value="fast_cash">Trésorerie rapide (&lt; 6 mois)</option>
                 <option value="stable_income">Revenu stable toute l'année</option>
-                <option value="long_term">Patrimoine & verger long terme</option>
-                <option value="export">Export & cultures à haute valeur</option>
+                <option value="long_term">Patrimoine &amp; verger long terme</option>
+                <option value="export">Export &amp; cultures à haute valeur</option>
                 <option value="integrated">Ferme intégrée (végétal + élevage/pisciculture)</option>
               </select>
             </div>
@@ -681,7 +776,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
               >
                 <option value="prudent">Prudent (prix stables, cultures rustiques)</option>
                 <option value="balanced">Équilibré</option>
-                <option value="offensive">Offensif (contre-saison & niches à forte marge)</option>
+                <option value="offensive">Offensif (contre-saison &amp; niches à forte marge)</option>
               </select>
             </div>
 
@@ -705,7 +800,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
               onClick={() => setPhase('orientation')}
               className="btn-secondary !py-3 !px-5 text-xs inline-flex items-center gap-2"
             >
-              <ArrowLeft className="h-4 w-4" /> Retour
+              <ArrowLeft className="h-4 w-4" /> Retour aux profils
             </button>
             <button
               type="button"
@@ -719,7 +814,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-4 w-4" /> Générer 3 portefeuilles adaptés
+                  <Sparkles className="h-4 w-4" /> Générer 3 architectures adaptées
                 </>
               )}
             </button>
@@ -735,7 +830,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
               <Globe2 className="h-4 w-4" />
               {portfolios[0]?.isLiveMarketData
                 ? `Signaux marché synchronisés (HDX HAPI / PAM + bilans FAO) · Mis à jour le ${portfolios[0]?.marketUpdatedAt}`
-                : `Référentiel marché régional AgroRente / FAO (${answers.country}) · Mis à jour le ${portfolios[0]?.marketUpdatedAt}`}
+                : `Référentiel marché AgroRente / FAO (${answers.country}) · Mis à jour le ${portfolios[0]?.marketUpdatedAt}`}
             </span>
             <button
               type="button"
@@ -768,7 +863,6 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                 <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">{p.title}</h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400 mb-5">{p.tagline}</p>
 
-                {/* Composition des lots */}
                 <div className="space-y-2 mb-5">
                   {p.compartments.map((lot, i) => {
                     const crop = allCrops.find((c) => c.id === lot.cropId);
@@ -797,21 +891,19 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                   })}
                 </div>
 
-                {/* Chiffres clés */}
                 <div className="grid grid-cols-2 gap-2.5 mb-5 text-xs">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
                     <p className="text-slate-400 font-bold uppercase text-[10px]">Invest. net</p>
-                    <p className="font-black text-slate-900 dark:text-white mt-0.5">{fmtFcfa(p.estimatedCapexFcfa)}</p>
+                    <p className="font-black text-slate-900 dark:text-white mt-0.5">{fmtMoney(p.estimatedCapexFcfa)}</p>
                   </div>
                   <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50">
                     <p className="text-emerald-700 dark:text-emerald-400 font-bold uppercase text-[10px]">Marge / an</p>
                     <p className="font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
-                      {fmtFcfa(p.estimatedAnnualProfitFcfa)}
+                      {fmtMoney(p.estimatedAnnualProfitFcfa)}
                     </p>
                   </div>
                 </div>
 
-                {/* Raisons marché */}
                 <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 mb-6 flex-1">
                   {p.marketReasons.map((r, idx) => (
                     <li key={idx} className="flex items-start gap-2">
@@ -826,7 +918,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                   onClick={() => handleSelectPortfolio(p)}
                   className="btn-primary !py-3 w-full text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2"
                 >
-                  Choisir & ajuster les lots <ArrowRight className="h-4 w-4" />
+                  Choisir &amp; ajuster les lots <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
             ))}
@@ -834,45 +926,53 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
         </div>
       )}
 
-      {/* ÉDITEUR DE COMPARTIMENTS (PARCOURS B & AJUSTEMENT PARCOURS C) */}
+      {/* ÉTAPE 2 : STUDIO D'ARCHITECTURE PARCELLAIRE + COPILOTE ADAPTATIF */}
       {phase === 'editor' && (
         <div className="space-y-6">
-          {/* Paramètres globaux + Sol + Modèles rapides + Plan visuel */}
+          {/* Bandeau Profil actif + Paramètres globaux + Plan 2D */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 space-y-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <p className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  Studio de Parcellage & Agroécologie
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ajustez vos lots : le détecteur vérifie en direct les plantes compagnes, concurrentes, l’azote fixé et les 3 Sœurs.
-                </p>
+              <div className="flex items-center gap-3">
+                <span className="text-2xl">{architecture.archetypeMeta.icon}</span>
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    Profil identifié : {architecture.archetypeMeta.title}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Le copilote ci-dessous n’affiche que les leviers pertinents pour vos lots et votre profil.
+                  </p>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Changer d'archétype de projet"
+                  value={selectedArchetype}
+                  onChange={(e) => handleChooseArchetype(e.target.value as FarmProjectArchetype)}
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-800 dark:text-slate-200"
+                >
+                  {FARM_ARCHETYPES.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.icon} {a.shortTitle}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
-                  onClick={handleApplyAgroforestryPreset}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-black transition-colors"
+                  onClick={() => setPhase('orientation')}
+                  className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
-                  🌳🌱 Modèle Arbres + Légumineuses
-                </button>
-                <button
-                  type="button"
-                  onClick={handleApplyThreeSistersPreset}
-                  className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-black transition-colors"
-                >
-                  🌽🫘🎃 Modèle 3 Sœurs
+                  Tous les profils
                 </button>
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
               <div>
-                <label className="block text-xs font-black uppercase text-slate-500 mb-1.5">Pays</label>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Pays</label>
                 <select
                   value={answers.country}
                   onChange={(e) => setAnswers((a) => ({ ...a, country: e.target.value }))}
-                  className="input-field !py-2.5 text-sm"
+                  className="input-field !py-2 text-sm"
                 >
                   {africanCountries.map((c) => (
                     <option key={c.name} value={c.name}>
@@ -882,128 +982,235 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-black uppercase text-slate-500 mb-1.5">Surface totale (ha)</label>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Surface (ha)</label>
                 <input
                   type="number"
                   step="0.25"
                   min="0.25"
                   value={answers.totalAreaHa}
                   onChange={(e) =>
-                    setAnswers((a) => ({ ...a, totalAreaHa: Math.max(0.25, parseFloat(e.target.value) || 0.25) }))
+                    setAnswers((a) => ({
+                      ...a,
+                      totalAreaHa: Math.max(0.25, parseFloat(e.target.value) || 0.25),
+                    }))
                   }
-                  className="input-field !py-2.5 text-sm"
+                  className="input-field !py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-black uppercase text-slate-500 mb-1.5">Texture du sol</label>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Source d’eau</label>
+                <select
+                  value={answers.waterSource}
+                  onChange={(e) =>
+                    setAnswers((a) => ({ ...a, waterSource: e.target.value as WaterAccessType }))
+                  }
+                  className="input-field !py-2 text-sm"
+                >
+                  <option value="borehole">Forage / Irrigué</option>
+                  <option value="river">Rivière / Bas-fond</option>
+                  <option value="well">Puits</option>
+                  <option value="rain">Pluvial</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">Sol</label>
                 <select
                   value={soilTexture}
                   onChange={(e) => setSoilTexture(e.target.value as SoilType)}
-                  className="input-field !py-2.5 text-sm"
+                  className="input-field !py-2 text-sm"
                 >
-                  <option value="limoneux">Limoneux (équilibré)</option>
+                  <option value="limoneux">Limoneux</option>
                   <option value="franco-sableux">Franco-sableux</option>
-                  <option value="sableux">Sableux (léger)</option>
-                  <option value="latéritique">Latéritique / Ferrugineux</option>
-                  <option value="argileux">Argileux (lourd)</option>
+                  <option value="sableux">Sableux</option>
+                  <option value="latéritique">Latéritique</option>
+                  <option value="argileux">Argileux</option>
                 </select>
               </div>
               <div className="flex flex-col justify-end">
                 <div
-                  className={`px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-between ${
-                    Math.abs(areaDiff) <= 0.05
+                  className={`px-3 py-2 rounded-xl text-xs font-black flex items-center justify-between ${
+                    Math.abs(areaDiff) <= 0.15
                       ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
                       : areaDiff < 0
                         ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
                         : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
                   }`}
                 >
-                  <span>Alloué : {allocatedArea} ha</span>
+                  <span>{allocatedArea} + {architecture.infrastructureReserveHa} ha</span>
                   <span>
-                    {Math.abs(areaDiff) <= 0.05
-                      ? '100 % ✓'
+                    {Math.abs(areaDiff) <= 0.15
+                      ? 'OK ✓'
                       : areaDiff > 0
-                        ? `Reste ${areaDiff} ha`
-                        : `Dépasse de ${Math.abs(areaDiff)} ha`}
+                        ? `−${areaDiff} ha`
+                        : `+${Math.abs(areaDiff)} ha`}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Plan de Parcellage Visuel 2D proportionnel */}
+            {/* Plan de Parcellage Visuel 2D (Lots productifs + Zone technique) */}
             <div className="space-y-2">
-              <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                Plan visuel de découpage ({compartments.length} lots · {allocatedArea} ha)
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                  Plan visuel de l’exploitation ({compartments.length} lots productifs · {allocatedArea} ha +{' '}
+                  {architecture.infrastructureReserveHa} ha d’infrastructures techniques)
+                </p>
+              </div>
               <div className="grid grid-cols-12 gap-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
                 {compartments.map((lot, idx) => {
-                  const denom = Math.max(answers.totalAreaHa, allocatedArea, 0.1);
-                  const cols = Math.max(2, Math.min(12, Math.round((lot.areaHa / denom) * 12)));
+                  const denom = Math.max(answers.totalAreaHa, areaWithInfra, 0.1);
+                  const cols = Math.max(2, Math.min(10, Math.round((lot.areaHa / denom) * 12)));
                   const cropObj = allCrops.find((c) => c.id === lot.cropId);
                   const interObj = lot.intercropId ? allCrops.find((c) => c.id === lot.intercropId) : null;
-                  const sisterRoles = getThreeSistersRolesForCrop(lot.cropId);
+                  const rotObj = lot.successionCropId ? allCrops.find((c) => c.id === lot.successionCropId) : null;
                   return (
                     <div
                       key={lot.id}
                       style={{ gridColumn: `span ${cols} / span ${cols}` }}
-                      className={`${LOT_COLORS[idx % LOT_COLORS.length]} text-white rounded-xl p-3 flex flex-col justify-between min-h-[76px] shadow-sm`}
+                      className={`${LOT_COLORS[idx % LOT_COLORS.length]} text-white rounded-xl p-3 flex flex-col justify-between min-h-[78px] shadow-sm`}
                     >
                       <div className="flex items-start justify-between gap-1">
                         <span className="text-xs font-black leading-tight line-clamp-1">
                           {cropObj?.name || lot.cropId}
                         </span>
                         <span className="text-[10px] font-black bg-black/20 px-1.5 py-0.5 rounded-md shrink-0">
-                          {lot.areaHa} ha
+                          {lot.kind === 'pisciculture'
+                            ? `${lot.volumeM3} m³`
+                            : lot.kind === 'livestock'
+                              ? `${lot.headCount} suj.`
+                              : `${lot.areaHa} ha`}
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-1 mt-1.5">
                         {interObj && (
                           <span className="text-[10px] font-bold bg-white/20 px-1.5 py-0.5 rounded-md">
-                            🌱 +{interObj.name}
+                            +{interObj.name}
                           </span>
                         )}
-                        {sisterRoles.length > 0 && (
-                          <span className="text-[10px] font-bold bg-black/25 px-1.5 py-0.5 rounded-md">
-                            {sisterRoles[0].roleIcon} 3 Sœurs
+                        {rotObj && (
+                          <span className="text-[10px] font-bold bg-black/20 px-1.5 py-0.5 rounded-md">
+                            ↻ {rotObj.name}
                           </span>
                         )}
                       </div>
                     </div>
                   );
                 })}
+                {/* Zone Technique / Infrastructures partagées */}
+                <div className="col-span-12 sm:col-span-3 bg-slate-800 dark:bg-slate-800 text-slate-100 rounded-xl p-3 flex flex-col justify-between min-h-[78px] border border-dashed border-slate-500">
+                  <div className="flex items-start justify-between gap-1">
+                    <span className="text-[11px] font-black uppercase tracking-wider">Zone Technique</span>
+                    <span className="text-[10px] font-black bg-white/15 px-1.5 py-0.5 rounded-md">
+                      {architecture.infrastructureReserveHa} ha
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-300 leading-snug mt-1">
+                    Voirie, point d’eau, brise-vent &amp; stockage
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* ANALYSEUR AGROÉCOLOGIQUE TEMPS RÉEL (COMPAGNES / CONCURRENTES / 3 SŒURS) */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border-2 border-emerald-200/80 dark:border-emerald-900/60 space-y-5 shadow-sm">
+          {/* 3 JAUGES D'INGÉNIERIE TRANSVERSALES (Toujours utiles quel que soit le projet) */}
+          <div className="grid md:grid-cols-3 gap-4">
+            {/* 1. Bilan Hydrique */}
+            <div
+              className={`p-4 rounded-2xl border space-y-1.5 ${
+                architecture.waterBalance.status === 'critical'
+                  ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800'
+                  : architecture.waterBalance.status === 'tight'
+                    ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+                    : 'bg-sky-50/70 dark:bg-sky-950/25 border-sky-200 dark:border-sky-800/60'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider">
+                <span className="flex items-center gap-1.5 text-slate-800 dark:text-white">
+                  <Droplets className="h-4 w-4 text-sky-600" /> Bilan Hydrique Pointe
+                </span>
+                <span className="text-sky-700 dark:text-sky-300">
+                  {architecture.waterBalance.peakDailyM3} m³/j
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {architecture.waterBalance.message}
+              </p>
+            </div>
+
+            {/* 2. Équilibre Trésorerie */}
+            <div
+              className={`p-4 rounded-2xl border space-y-1.5 ${
+                architecture.cashflowBalance.hasCashflowGapRisk
+                  ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+                  : 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/60'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider">
+                <span className="flex items-center gap-1.5 text-slate-800 dark:text-white">
+                  <Wallet className="h-4 w-4 text-emerald-600" /> Trésorerie CT / MT / LT
+                </span>
+                <span className="text-emerald-700 dark:text-emerald-300">
+                  {architecture.cashflowBalance.shortTermPercent}% / {architecture.cashflowBalance.mediumTermPercent}% / {architecture.cashflowBalance.longTermPercent}%
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {architecture.cashflowBalance.message}
+              </p>
+            </div>
+
+            {/* 3. Pics Main-d'œuvre */}
+            <div
+              className={`p-4 rounded-2xl border space-y-1.5 ${
+                architecture.laborPeaks.hasCongestion
+                  ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+                  : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider">
+                <span className="flex items-center gap-1.5 text-slate-800 dark:text-white">
+                  <Users className="h-4 w-4 text-indigo-500" /> Charge Main-d’œuvre
+                </span>
+                <span className="text-slate-600 dark:text-slate-300">
+                  {architecture.laborPeaks.hasCongestion ? 'Pic détecté' : 'Étalée ✓'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {architecture.laborPeaks.message}
+              </p>
+            </div>
+          </div>
+
+          {/* COPILOTE ADAPTATIF : n'affiche QUE les modules pertinents au profil et aux lots */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 space-y-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-                  Intelligence Agroécologique en direct
+                  Copilote Agronomique Adaptatif
                 </p>
-                <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                  Compagnes, Concurrentes, Enrichissement Azoté & 3 Sœurs
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  Recommandations ciblées pour votre profil « {architecture.archetypeMeta.shortTitle} »
                 </h3>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-black text-emerald-800 dark:text-emerald-300">
-                  Score Agroécologie : {liveAgroecology.agroecologyScore}/100
+              <div className="flex flex-wrap items-center gap-2 text-xs font-black">
+                <span className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
+                  Synergie : {architecture.agroecology.agroecologyScore}/100
                 </span>
-                <span className="px-3 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-xs font-black text-teal-800 dark:text-teal-300">
-                  Azote fixé : +{liveAgroecology.estimatedNitrogenKgHa} kg N/ha
-                </span>
+                {architecture.agroecology.estimatedNitrogenKgHa > 0 && (
+                  <span className="px-3 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300">
+                    Azote fixé : +{architecture.agroecology.estimatedNitrogenKgHa} kg N/ha
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Alertes Conflits / Plantes Concurrentes */}
-            {liveAgroecology.activeConflicts.length > 0 && (
+            {/* 1. Alertes Plantes Concurrentes (prioritaire si conflit) */}
+            {architecture.agroecology.activeConflicts.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
-                  <XCircle className="h-4 w-4" /> Plantes concurrentes détectées dans votre parcellage ({liveAgroecology.activeConflicts.length})
+                  <XCircle className="h-4 w-4" /> Conflits de voisinage détectés ({architecture.agroecology.activeConflicts.length})
                 </p>
                 <div className="grid md:grid-cols-2 gap-3">
-                  {liveAgroecology.activeConflicts.map((conf, i) => (
+                  {architecture.agroecology.activeConflicts.map((conf, i) => (
                     <div
                       key={i}
                       className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 text-xs space-y-1"
@@ -1024,103 +1231,139 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
               </div>
             )}
 
-            {/* Synergies actives & Plantes compagnes à ajouter */}
-            <div className="grid lg:grid-cols-2 gap-4">
-              <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 space-y-2.5">
-                <p className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" /> Plantes Compagnes actives ({liveAgroecology.activeSynergies.length})
+            {/* 2. Module Économie Circulaire (Uniquement si élevage/pisciculture ou Ferme Intégrée) */}
+            {architecture.modules.showCircularEconomyModule && (
+              <div className="p-4 rounded-2xl bg-cyan-50/70 dark:bg-cyan-950/25 border border-cyan-200 dark:border-cyan-800/60 space-y-2">
+                <p className="text-xs font-black uppercase tracking-wider text-cyan-900 dark:text-cyan-300">
+                  🐟🐓 Boucles d’Économie Circulaire actives
                 </p>
-                {liveAgroecology.activeSynergies.length === 0 ? (
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Aucune paire compagne active pour l’instant. Ajoutez une légumineuse (soja/niébé) ou cliquez sur une plante compagne suggérée à droite.
-                  </p>
-                ) : (
-                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-                    {liveAgroecology.activeSynergies.slice(0, 4).map((syn, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-black">✓</span>
-                        <span>
-                          <strong>{syn.cropAName} + {syn.cropBName} :</strong> {syn.reason}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
-                <p className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  💡 Plantes Compagnes recommandées pour vos lots
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {liveAgroecology.suggestedCompanionsToAdd.map((cand) => (
-                    <button
-                      key={cand.cropId}
-                      type="button"
-                      onClick={() => addSpecificCropLot(cand.cropId, 'Compagne')}
-                      title={cand.primaryReason}
-                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>{cand.cropName}</span>
-                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                        (aide {cand.helpsCrops[0]})
-                      </span>
-                    </button>
+                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                  {architecture.circularLoops.map((loop, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-cyan-600 shrink-0 mt-0.5" />
+                      <span>{loop}</span>
+                    </li>
                   ))}
+                </ul>
+              </div>
+            )}
+
+            {/* 3. Module Radar Plantes Compagnes (si ≥ 2 cultures végétales) */}
+            {architecture.modules.showCompanionRadar && (
+              <div className="grid lg:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 space-y-2">
+                  <p className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4" /> Plantes Compagnes actives ({architecture.agroecology.activeSynergies.length})
+                  </p>
+                  {architecture.agroecology.activeSynergies.length === 0 ? (
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Ajoutez une plante compagne ou une rotation légumineuse pour renforcer la résilience sanitaire de vos lots.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                      {architecture.agroecology.activeSynergies.slice(0, 4).map((syn, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="text-emerald-600 dark:text-emerald-400 font-black">✓</span>
+                          <span>
+                            <strong>{syn.cropAName} + {syn.cropBName} :</strong> {syn.reason}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                  <p className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    💡 Compagnes complémentaires à envisager
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {architecture.agroecology.suggestedCompanionsToAdd.map((cand) => (
+                      <button
+                        key={cand.cropId}
+                        type="button"
+                        onClick={() => addSpecificCropLot(cand.cropId, 'Compagne')}
+                        title={cand.primaryReason}
+                        className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>{cand.cropName}</span>
+                        <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                          (aide {cand.helpsCrops[0]})
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Jauge Dynamique des 3 Sœurs */}
-            <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-black uppercase tracking-wider text-amber-950 dark:text-amber-200">
-                  🌽🫘🎃 Dynamique des 3 Sœurs : {liveAgroecology.threeSisters.scoreOutOf3} / 3 strates présentes
+            {/* 4. Module Export & Chaîne du Froid (Uniquement si Export / Forte valeur) */}
+            {architecture.modules.showExportColdChainModule && (
+              <div className="p-4 rounded-2xl bg-purple-50/70 dark:bg-purple-950/25 border border-purple-200 dark:border-purple-800/60 space-y-2">
+                <p className="text-xs font-black uppercase tracking-wider text-purple-900 dark:text-purple-300">
+                  🚢 Structuration Export, Échelonnement &amp; Froid
                 </p>
-                {liveAgroecology.threeSisters.isComplete ? (
-                  <span className="px-3 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">
-                    ✓ Guilde 3 Sœurs complète !
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleApplyThreeSistersPreset}
-                    className="text-xs font-black text-amber-900 dark:text-amber-300 underline"
-                  >
-                    Appliquer le trio complet Maïs + Niébé + Pastèque/Courge
-                  </button>
-                )}
+                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                  {architecture.exportTips.map((tip, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-purple-600 shrink-0 mt-0.5" />
+                      <span>{tip}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
+            )}
 
-              <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
-                {(['tutor', 'climber_nitrogen', 'ground_cover'] as const).map((roleKey) => {
-                  const meta = THREE_SISTERS_ROLE_META[roleKey];
-                  const matched = liveAgroecology.threeSisters.matchedByRole[roleKey];
-                  const missingRec = liveAgroecology.threeSisters.recommendedAdditions.find((r) => r.role === roleKey);
-                  return (
-                    <div
-                      key={roleKey}
-                      className={`p-3 rounded-xl border ${
-                        matched.length > 0
-                          ? 'bg-white dark:bg-slate-900 border-emerald-400 dark:border-emerald-700'
-                          : 'bg-white/60 dark:bg-slate-900/50 border-dashed border-amber-300 dark:border-amber-700'
-                      }`}
+            {/* 5. Module Dynamique des 3 Sœurs (AFFICHÉ UNIQUEMENT si profil Vivrier ou guilde déjà présente !) */}
+            {architecture.modules.showThreeSistersModule && (
+              <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-black uppercase tracking-wider text-amber-950 dark:text-amber-200">
+                    🌽🫘🎃 Synergie 3 Sœurs (adaptée à votre profil Vivrier) :{' '}
+                    {architecture.agroecology.threeSisters.scoreOutOf3} / 3 strates
+                  </p>
+                  {architecture.agroecology.threeSisters.isComplete ? (
+                    <span className="px-3 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">
+                      ✓ Guilde complète
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleApplyThreeSisters}
+                      className="text-xs font-black text-amber-900 dark:text-amber-300 underline"
                     >
-                      <p className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span>{meta.icon}</span>
-                        <span>{meta.label.split('—')[1]?.trim() || meta.label}</span>
-                      </p>
-                      {matched.length > 0 ? (
-                        <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-1">
-                          ✓ {matched.map((m) => m.cropName).join(', ')}
+                      Compléter le trio 3 Sœurs
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+                  {(['tutor', 'climber_nitrogen', 'ground_cover'] as const).map((roleKey) => {
+                    const meta = THREE_SISTERS_ROLE_META[roleKey];
+                    const matched = architecture.agroecology.threeSisters.matchedByRole[roleKey];
+                    const missingRec = architecture.agroecology.threeSisters.recommendedAdditions.find(
+                      (r) => r.role === roleKey
+                    );
+                    return (
+                      <div
+                        key={roleKey}
+                        className={`p-3 rounded-xl border ${
+                          matched.length > 0
+                            ? 'bg-white dark:bg-slate-900 border-emerald-400 dark:border-emerald-700'
+                            : 'bg-white/60 dark:bg-slate-900/50 border-dashed border-amber-300 dark:border-amber-700'
+                        }`}
+                      >
+                        <p className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <span>{meta.icon}</span>
+                          <span>{meta.label.split('—')[1]?.trim() || meta.label}</span>
                         </p>
-                      ) : (
-                        <div className="mt-1.5 space-y-1">
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                            Manquant · réf. {meta.traditionalReference.split('—')[0]}
+                        {matched.length > 0 ? (
+                          <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-1">
+                            ✓ {matched.map((m) => m.cropName).join(', ')}
                           </p>
-                          {missingRec?.suggestedCrops[0] && (
+                        ) : (
+                          missingRec?.suggestedCrops[0] && (
                             <button
                               type="button"
                               onClick={() =>
@@ -1129,17 +1372,32 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                                   meta.label.split('—')[0].trim()
                                 )
                               }
-                              className="text-[11px] font-black text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1"
+                              className="mt-1.5 text-[11px] font-black text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1"
                             >
                               <Plus className="h-3 w-3" /> Ajouter {missingRec.suggestedCrops[0].cropName}
                             </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
+            )}
+
+            {/* Infrastructures recommandées sur la Zone Technique */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-black uppercase text-slate-600 dark:text-slate-300">
+                Infrastructures ({architecture.infrastructureReserveHa} ha) :
+              </span>
+              {architecture.infrastructureItems.map((inf, idx) => (
+                <span
+                  key={idx}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold"
+                >
+                  {inf}
+                </span>
+              ))}
             </div>
           </div>
 
@@ -1189,7 +1447,13 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                       >
                         {allCrops.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.name} ({c.category === 'livestock' ? 'Élevage' : c.category === 'pisciculture' ? 'Pisciculture' : 'Végétal'})
+                            {c.name} (
+                            {c.category === 'livestock'
+                              ? 'Élevage'
+                              : c.category === 'pisciculture'
+                                ? 'Pisciculture'
+                                : 'Végétal'}
+                            )
                           </option>
                         ))}
                       </select>
@@ -1197,13 +1461,17 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
 
                     {lot.kind === 'crop' ? (
                       <div>
-                        <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Surface (ha)</label>
+                        <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                          Surface (ha)
+                        </label>
                         <input
                           type="number"
                           step="0.1"
                           min="0.05"
                           value={lot.areaHa}
-                          onChange={(e) => updateLot(lot.id, { areaHa: Math.max(0.05, parseFloat(e.target.value) || 0.05) })}
+                          onChange={(e) =>
+                            updateLot(lot.id, { areaHa: Math.max(0.05, parseFloat(e.target.value) || 0.05) })
+                          }
                           className="input-field !py-2 text-xs font-bold"
                         />
                       </div>
@@ -1264,7 +1532,9 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Mois de démarrage</label>
+                      <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                        Mois de démarrage
+                      </label>
                       <select
                         value={lot.startMonth}
                         onChange={(e) => updateLot(lot.id, { startMonth: parseInt(e.target.value, 10) })}
@@ -1279,14 +1549,14 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                     </div>
                   </div>
 
-                  {/* Options 1 clic : Intercalaire Arbre+Légumineuse OU Rotation sur cycle court */}
+                  {/* Options contextuelles du lot : Intercalaire (uniquement sur pérennes) OU Rotation (uniquement cycles courts) */}
                   {lot.kind === 'crop' && (intercropOptions.length > 0 || rotationOptions.length > 0) && (
                     <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
                       <div className="flex flex-wrap items-center gap-3">
                         {intercropOptions.length > 0 && (
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                              🌳🌱 Intercaler légumineuse (enrichissement sol{treePlan ? ` · ${treePlan.intercropWindowYears}` : ''}) :
+                              🌳🌱 Intercalaire sous verger ({treePlan?.intercropWindowYears || 'An 1–4'}) :
                             </span>
                             <select
                               value={lot.intercropId || ''}
@@ -1299,7 +1569,9 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                                 return (
                                   <option key={c.id} value={c.id}>
                                     {c.name}
-                                    {legInfo ? ` (+${legInfo.nitrogenFixationKgHa[0]}–${legInfo.nitrogenFixationKgHa[1]} kg N/ha)` : ''}
+                                    {legInfo
+                                      ? ` (+${legInfo.nitrogenFixationKgHa[0]}–${legInfo.nitrogenFixationKgHa[1]} kg N/ha)`
+                                      : ''}
                                   </option>
                                 );
                               })}
@@ -1310,7 +1582,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                         {rotationOptions.length > 0 && (
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-sky-700 dark:text-sky-400 inline-flex items-center gap-1">
-                              <RefreshCw className="h-3.5 w-3.5" /> 2e cycle (rotation anti-ravageurs) :
+                              <RefreshCw className="h-3.5 w-3.5" /> 2e cycle (rotation sanitaire) :
                             </span>
                             <select
                               value={lot.successionCropId || ''}
@@ -1328,26 +1600,20 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                         )}
                       </div>
 
-                      {/* Conseil enrichissement sol Arbre + Légumineuse */}
                       {treePlan && (
                         <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 text-[11px] text-slate-700 dark:text-slate-300 space-y-1">
                           <p>
                             <strong className="text-emerald-800 dark:text-emerald-300">
                               {selectedLegumeDetail
-                                ? `✓ ${selectedLegumeDetail.cropName} sélectionné (+${selectedLegumeDetail.nitrogenFixationKgHa[0]}–${selectedLegumeDetail.nitrogenFixationKgHa[1]} kg N/ha)`
+                                ? `✓ ${selectedLegumeDetail.cropName} (+${selectedLegumeDetail.nitrogenFixationKgHa[0]}–${selectedLegumeDetail.nitrogenFixationKgHa[1]} kg N/ha)`
                                 : `Conseil agroforestier (${treePlan.spacingMeters})`} :
                             </strong>{' '}
                             {selectedLegumeDetail ? selectedLegumeDetail.benefitSummary : treePlan.technicalTip}
                           </p>
                           <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                            Rayon dégagé au tronc : {treePlan.trunkClearanceMeters} m · Économie estimée : −{treePlan.fertilizerSavingsPercent} % d’engrais azotés
-                            {treePlan.greenManureServices[0] ? ` · Engrais vert bonus : ${treePlan.greenManureServices[0].name}` : ''}.
+                            Rayon dégagé au tronc : {treePlan.trunkClearanceMeters} m · Économie estimée : −
+                            {treePlan.fertilizerSavingsPercent} % d’engrais azotés.
                           </p>
-                          {selectedLegumeDetail?.soilWarning && (
-                            <p className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                              ⚠️ Sol {soilTexture} : {selectedLegumeDetail.soilWarning}
-                            </p>
-                          )}
                         </div>
                       )}
                     </div>
@@ -1410,19 +1676,18 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
         </div>
       )}
 
-      {/* RÉSULTAT : AUDIT CONSOLIDÉ */}
+      {/* ÉTAPE 3 : AUDIT CONSOLIDÉ */}
       {phase === 'audit' && audit && (
         <div className="space-y-6">
-          {/* KPIs consolidés */}
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
               <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Investissement Net</p>
               <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">
-                {fmtFcfa(audit.consolidatedCapexFcfa)}
+                {fmtMoney(audit.consolidatedCapexFcfa)}
               </p>
               {audit.sharedInfrastructureSavingsFcfa > 0 && (
                 <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                  −{fmtFcfa(audit.sharedInfrastructureSavingsFcfa)} mutualisés
+                  −{fmtMoney(audit.sharedInfrastructureSavingsFcfa)} mutualisés
                 </p>
               )}
             </div>
@@ -1430,23 +1695,25 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
             <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
               <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Chiffre d'affaires / an</p>
               <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">
-                {fmtFcfa(audit.consolidatedAnnualRevenueFcfa)}
+                {fmtMoney(audit.consolidatedAnnualRevenueFcfa)}
               </p>
-              <p className="text-xs text-slate-500 mt-1">{audit.compartments.length} lots · {audit.totalAreaHa} ha</p>
+              <p className="text-xs text-slate-500 mt-1">
+                {audit.compartments.length} lots · {audit.totalAreaHa} ha
+              </p>
             </div>
 
             <div className="bg-emerald-600 text-white p-5 rounded-2xl shadow-lg">
               <p className="text-[11px] font-black uppercase tracking-wider text-emerald-100">Profit Net Estimé / an</p>
-              <p className="text-2xl font-black mt-1">{fmtFcfa(audit.consolidatedAnnualProfitFcfa)}</p>
+              <p className="text-2xl font-black mt-1">{fmtMoney(audit.consolidatedAnnualProfitFcfa)}</p>
               {audit.synergyOpexSavingsFcfa > 0 && (
                 <p className="text-xs font-bold text-emerald-100 mt-1">
-                  +{fmtFcfa(audit.synergyOpexSavingsFcfa)} d'économie synergies
+                  +{fmtMoney(audit.synergyOpexSavingsFcfa)} d'économie synergies
                 </p>
               )}
             </div>
 
             <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">ROI Global & Risque</p>
+              <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">ROI Global &amp; Risque</p>
               <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
                 {audit.consolidatedRoiPercent} %
               </p>
@@ -1463,7 +1730,6 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
             </div>
           )}
 
-          {/* Onglets Exploitation vs Lots */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               type="button"
@@ -1494,7 +1760,6 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
 
           {activeTab === 'global' ? (
             <div className="space-y-6">
-              {/* Mutualisation & Synergies */}
               {(audit.sharedInfrastructureItems.length > 0 || audit.synergyNotes.length > 0) && (
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
@@ -1512,7 +1777,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
 
                   <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-amber-500" /> Synergies agronomiques & élevage
+                      <Sparkles className="h-4 w-4 text-amber-500" /> Synergies agronomiques &amp; circulaires
                     </h3>
                     {audit.synergyNotes.length > 0 ? (
                       <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
@@ -1524,19 +1789,17 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                       </ul>
                     ) : (
                       <p className="text-sm text-slate-500">
-                        Ajoutez un atelier élevage/pisciculture ou une culture intercalaire pour activer les économies
-                        d'intrants.
+                        Ajoutez une rotation, un intercalaire ou un atelier élevage/pisciculture pour activer les économies d’intrants.
                       </p>
                     )}
                   </div>
                 </div>
               )}
 
-              {/* Alertes agroécologiques & Valorisation Distillation / Eau-de-vie (Monde) */}
               {audit.agroecologyReport && audit.agroecologyReport.activeConflicts.length > 0 && (
                 <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-2xl p-5 space-y-2.5">
                   <h3 className="text-xs font-black uppercase tracking-wider text-rose-800 dark:text-rose-300 flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4" /> Plantes concurrentes à séparer sur le terrain ({audit.agroecologyReport.activeConflicts.length})
+                    <AlertTriangle className="h-4 w-4" /> Plantes concurrentes à séparer ({audit.agroecologyReport.activeConflicts.length})
                   </h3>
                   <div className="space-y-2 text-xs">
                     {audit.agroecologyReport.activeConflicts.map((c, idx) => (
@@ -1574,7 +1837,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                             {item.option.icon} {item.cropName} → {item.option.name}
                           </span>
                           <span className="text-[11px] font-black text-amber-700 dark:text-amber-300 shrink-0">
-                            ~{fmtFcfa(item.option.revenuePerKg)}/kg
+                            ~{fmtMoney(item.option.revenuePerKg)}/kg
                           </span>
                         </div>
                         <p className="text-slate-600 dark:text-slate-300">{item.option.description}</p>
@@ -1583,16 +1846,11 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                             🌍 Ailleurs dans le monde : {item.option.worldReference}
                           </p>
                         )}
-                        {item.option.alcoholYieldNote && (
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                            ⚗️ {item.option.alcoholYieldNote}
-                          </p>
-                        )}
                       </div>
                     ))}
                   </div>
                   <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 italic">
-                    ⚖️ Distillation contrôlée (alambic certifié, séparation têtes/queues) et agrément sanitaire/fiscal requis selon le pays. Alternative sans alcool : vinaigre de fruit ou alcool neutre pharmaceutique/cosmétique.
+                    ⚖️ Distillation contrôlée et agrément sanitaire/fiscal requis selon le pays. Alternative sans alcool : vinaigre de fruit ou alcool neutre cosmétique/pharmaceutique.
                   </p>
                 </div>
               )}
@@ -1620,9 +1878,10 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                       </span>
                       {Array.from({ length: 12 }, (_, mIdx) => {
                         const monthNum = mIdx + 1;
-                        const active = Array.from({ length: bar.durationMonths }, (_, k) => ((bar.startMonth - 1 + k) % 12) + 1).includes(
-                          monthNum
-                        );
+                        const active = Array.from(
+                          { length: bar.durationMonths },
+                          (_, k) => ((bar.startMonth - 1 + k) % 12) + 1
+                        ).includes(monthNum);
                         const isHarvest = bar.harvestMonths.includes(monthNum);
                         return (
                           <div
@@ -1649,7 +1908,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
               {/* Trésorerie mensuelle */}
               <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
                 <h3 className="text-sm font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  Flux de trésorerie mensuels estimés (An 1 — FCFA)
+                  Flux de trésorerie mensuels estimés (An 1 — {activeCurrency})
                 </h3>
                 <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -1657,7 +1916,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                       <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                       <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                       <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 1000000)}M`} />
-                      <Tooltip formatter={(val: number) => fmtFcfa(val)} />
+                      <Tooltip formatter={(val: number) => fmtMoney(val)} />
                       <Legend />
                       <Bar dataKey="inflows" name="Encaissements" fill="#10b981" radius={[6, 6, 0, 0]} />
                       <Bar dataKey="outflows" name="Décaissements" fill="#f59e0b" radius={[6, 6, 0, 0]} />
@@ -1687,16 +1946,16 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                   <div className="grid sm:grid-cols-3 gap-4 text-sm">
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800">
                       <p className="text-xs text-slate-400 font-bold uppercase">Investissement lot</p>
-                      <p className="text-lg font-black mt-1">{fmtFcfa(selected.effectiveCapexFcfa)}</p>
+                      <p className="text-lg font-black mt-1">{fmtMoney(selected.effectiveCapexFcfa)}</p>
                     </div>
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800">
-                      <p className="text-xs text-slate-400 font-bold uppercase">CA annuel (incl. rotation/intercalaire)</p>
-                      <p className="text-lg font-black mt-1">{fmtFcfa(selected.effectiveAnnualRevenueFcfa)}</p>
+                      <p className="text-xs text-slate-400 font-bold uppercase">CA annuel</p>
+                      <p className="text-lg font-black mt-1">{fmtMoney(selected.effectiveAnnualRevenueFcfa)}</p>
                     </div>
                     <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40">
                       <p className="text-xs text-emerald-700 dark:text-emerald-400 font-bold uppercase">Marge nette lot</p>
                       <p className="text-lg font-black text-emerald-700 dark:text-emerald-300 mt-1">
-                        {fmtFcfa(selected.effectiveAnnualProfitFcfa)}
+                        {fmtMoney(selected.effectiveAnnualProfitFcfa)}
                       </p>
                     </div>
                   </div>
@@ -1707,7 +1966,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
                         Signal marché ({audit.country}) : {selected.signal.marketHeadline}
                       </p>
                       <p className="text-xs text-slate-500">
-                        Prix référence : {selected.signal.livePriceFcfa} FCFA/kg · Sources :{' '}
+                        Prix référence : {fmtMoney(selected.signal.livePriceFcfa)}/kg · Sources :{' '}
                         {selected.signal.sources.join(', ')} ({selected.signal.updatedAt})
                       </p>
                     </div>

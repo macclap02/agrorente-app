@@ -8,6 +8,7 @@ import { paymentService } from '../../services/paymentService';
 import { useAuth } from '../../context/AuthContext';
 import { pb, isPocketBaseConfigured, pocStorage } from '../../lib/pocketbase';
 import { formatCurrency } from '../../utils/currencyUtils';
+import { getCountryBrokerageChannel } from '../../services/brokerageNetworkService';
 import { 
     X, 
     Shield, 
@@ -72,6 +73,7 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
     if (!isOpen) return null;
 
     const selectedEquipment = machineryBrokerageService.getEquipmentById(selectedEquipmentId) || initialEquipment;
+    const brokerageChannel = getCountryBrokerageChannel(deliveryCountry);
 
     // Calcul de rentabilité locative
     const simulationResult: RentalSimulationResult = machineryBrokerageService.calculateRentalROI({
@@ -93,6 +95,8 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
             client_name: clientName,
             client_phone: clientPhone,
             delivery_country: deliveryCountry,
+            execution_channel: brokerageChannel.mode,
+            execution_label: brokerageChannel.headline,
             acquisition_mode: acquisitionMode,
             equipment_id: selectedEquipment.id,
             equipment_name: selectedEquipment.title,
@@ -466,7 +470,7 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
                             <p className="text-slate-600 dark:text-slate-300 text-sm max-w-xl mx-auto leading-relaxed">
                                 Référence dossier : <strong className="text-emerald-700 dark:text-emerald-400 font-mono text-base">{orderReference}</strong>
                                 <br />
-                                L'équipe Courtage Machinisme d'Agrorente Africa prend contact avec vous sous 24h ouvrées pour vous fournir la facture proforma officielle, les garanties constructeur et finaliser le plan de financement (leasing / apport).
+                                <strong className="text-slate-800 dark:text-white">{brokerageChannel.headline}</strong> : notre équipe prend contact sous 24h ouvrées pour la facture proforma officielle, le dossier d’exonération fiscale/douanière et le montage financier.
                             </p>
                             <div className="pt-4 flex justify-center gap-4">
                                 <button
@@ -493,6 +497,9 @@ export const MachineryBrokerageModal: React.FC<MachineryBrokerageModalProps> = (
                                     </h3>
                                     <p className="text-xs text-slate-500 mt-0.5">
                                         Équipement ciblé : <strong>{selectedEquipment.title}</strong> (~{formatCurrency(selectedEquipment.priceFcfa)})
+                                    </p>
+                                    <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-1">
+                                        {brokerageChannel.badge} · {brokerageChannel.executionSummary}
                                     </p>
                                 </div>
                             </div>

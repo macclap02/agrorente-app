@@ -213,30 +213,41 @@
   animation: float 3s ease-in-out infinite;
 }
 
-/* 3D Coin Rotation */
-@keyframes coinRotate {
+/* 3D Horizontal Coin Rotation (pièce tournant sur elle-même à l'horizontale) */
+@keyframes coinRotateY {
   0% {
-    transform: rotateX(0deg);
+    transform: rotateY(0deg);
   }
-
   100% {
-    transform: rotateX(360deg);
+    transform: rotateY(360deg);
   }
 }
 
 .animate-coin {
-  animation: coinRotate 6s linear infinite;
+  animation: coinRotateY 2.4s linear infinite;
   transform-style: preserve-3d;
+  will-change: transform;
 }
 
 .perspective-1000 {
-  perspective: 1000px;
+  perspective: 1100px;
+}
+
+.transform-style-3d {
+  transform-style: preserve-3d;
 }
 
 .backface-hidden {
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
-.rotate-x-180 {
-  transform: rotateX(180deg);
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-coin {
+    animation-duration: 8s;
+  }
 }

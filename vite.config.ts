@@ -24,7 +24,7 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-charts': ['recharts'],
-          'vendor-maps': ['leaflet', 'react-leaflet'],
+          'vendor-maps': ['leaflet'],
           'vendor-export': ['jspdf', 'jspdf-autotable', 'xlsx'],
         },
       },

@@ -579,7 +579,7 @@ export const PremiumBusinessPlan: React.FC<BusinessPlanDashboardProps> = ({
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 pt-6 border-t border-slate-100 dark:border-slate-800">
                 <p>
                     Document généré le {new Date().toLocaleDateString('fr-FR')} |
-                    Agrorente Africa - Simulation basée sur données satellites et statistiques UEMOA
+                    AgroRente Africa - Simulation basée sur données satellites et référentiels agro-économiques africains
                 </p>
                 <p className="mt-1">
                     <strong>Disclaimer :</strong> Ce business plan est une estimation basée sur les informations fournies.

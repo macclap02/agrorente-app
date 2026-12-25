@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/AuthContext';
 import LoadingScreen from './components/LoadingScreen';
+import SplashPreloader from './components/SplashPreloader';
 import AuthGuard from './components/AuthGuard';
 import Navbar from './components/Navbar';
 import FixedBottomNavigation from './components/FixedBottomNavigation';
@@ -84,6 +85,7 @@ const AppContent = () => {
 
   return (
     <div className="min-h-screen transition-colors duration-300 dark:bg-slate-950">
+      <SplashPreloader />
       <ScrollToTop />
       <Navbar items={navItems} />
       <div className="container mx-auto px-4 py-8 pb-32 lg:pb-8">

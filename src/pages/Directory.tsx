@@ -10,6 +10,7 @@ import {
   Sparkles,
   ShieldCheck,
   ArrowRight,
+  Briefcase,
 } from 'lucide-react';
 import { useDirectory } from '../hooks/useDirectory';
 import DirectoryFilters from '../components/directory/DirectoryFilters';
@@ -18,6 +19,7 @@ import DirectorySearch from '../components/directory/DirectorySearch';
 import DirectoryMapView from '../components/directory/DirectoryMapView';
 import OpportunityList from '../components/directory/OpportunityList';
 import PartnerLeadModal from '../components/directory/PartnerLeadModal';
+import { SeniorPartnerModal } from '../components/brokerage/SeniorPartnerModal';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { mockOpportunities } from '../data/opportunities';
 import { useCountryPack } from '../context/CountryPackContext';
@@ -29,6 +31,7 @@ const Directory = () => {
   const [viewMode, setViewMode] = useState<'directory' | 'opportunities'>('directory');
   const [displayMode, setDisplayMode] = useState<'list' | 'map'>('list');
   const [leadTargetOrg, setLeadTargetOrg] = useState<Organization | null>(null);
+  const [seniorModalOpen, setSeniorModalOpen] = useState(false);
 
   const {
     organizations,
@@ -280,14 +283,24 @@ const Directory = () => {
                     Pépinières, usines d’offtake, fournisseurs d’irrigation, fabricants de bacs piscicoles ou cabinets conseil : obtenez le badge <strong className="text-emerald-400">Certifié</strong> ou la mise en avant <strong className="text-amber-300">Elite</strong> en tête de l’annuaire et dans les résultats du simulateur.
                   </p>
                 </div>
-                <Link
-                  to="/directory/register"
-                  className="shrink-0 px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-widest inline-flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/25"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Devenir Partenaire
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0">
+                  <Link
+                    to="/directory/register"
+                    className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-widest inline-flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/25"
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    Référencer ma structure
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setSeniorModalOpen(true)}
+                    className="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-all"
+                  >
+                    <Briefcase className="h-4 w-4 text-emerald-300" />
+                    Devenir Partenaire Senior Pays
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -317,6 +330,13 @@ const Directory = () => {
 
       {/* Modal Demande de devis B2B */}
       <PartnerLeadModal organization={leadTargetOrg} onClose={() => setLeadTargetOrg(null)} />
+
+      {/* Modal Candidature Partenaire Senior Pays */}
+      <SeniorPartnerModal
+        isOpen={seniorModalOpen}
+        onClose={() => setSeniorModalOpen(false)}
+        defaultCountry={activeCountryName || 'Bénin'}
+      />
     </div>
   );
 };

@@ -12,7 +12,7 @@ import NotificationCenter from './notifications/NotificationCenter';
 interface NavItem {
   path: string;
   label: string;
-  icon: React.ComponentType<any>;
+  icon: React.ComponentType<{ className?: string }>;
   requireAuth?: boolean;
   isPremium?: boolean;
 }
@@ -83,20 +83,20 @@ const Navbar: React.FC<NavbarProps> = ({ items }) => {
             </div>
 
             <div className="flex items-center space-x-3">
-              {/* Sélecteur Country Strategy Pack (ou badge verrouillé en mode dédié pays) */}
+              {/* Sélecteur Pays / Programme National visible sur tablette & desktop */}
               {isLocked && activePack ? (
-                <span className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-black border border-emerald-200 dark:border-emerald-800">
+                <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-black border border-emerald-200 dark:border-emerald-800">
                   <span>{activePack.flagEmoji}</span>
                   <span>{activePack.programShortBadge}</span>
                 </span>
               ) : (
-                <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50/80 dark:bg-slate-800 border border-emerald-200/80 dark:border-slate-700">
+                <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50/80 dark:bg-slate-800 border border-emerald-200/80 dark:border-slate-700">
                   <Globe2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <select
-                    aria-label="Programme national actif"
+                    aria-label="Mode pays ou programme national actif"
                     value={activePackId}
                     onChange={(e) => setActivePackId(e.target.value as CountryPackId | 'panafrican')}
-                    className="bg-transparent text-xs font-black text-emerald-900 dark:text-emerald-300 outline-none cursor-pointer pr-1"
+                    className="bg-transparent text-xs font-black text-emerald-900 dark:text-emerald-300 outline-none cursor-pointer pr-1 max-w-[165px]"
                   >
                     <option value="panafrican" className="text-slate-900">🌍 Pan-Africain</option>
                     {availablePacks.map((pack) => (
@@ -191,6 +191,28 @@ const Navbar: React.FC<NavbarProps> = ({ items }) => {
                 >
                   Connexion
                 </button>
+              )}
+
+              {/* Sélecteur Pays / Programme dans le menu mobile */}
+              {!isLocked && (
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <Globe2 className="h-4 w-4 text-emerald-600" /> Mode Pays
+                  </span>
+                  <select
+                    aria-label="Mode pays mobile"
+                    value={activePackId}
+                    onChange={(e) => setActivePackId(e.target.value as CountryPackId | 'panafrican')}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-black text-emerald-800 dark:text-emerald-300 outline-none"
+                  >
+                    <option value="panafrican">🌍 Pan-Africain</option>
+                    {availablePacks.map((pack) => (
+                      <option key={pack.id} value={pack.id}>
+                        {pack.flagEmoji} {pack.programShortBadge}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
 
               {/* Liens de navigation principaux */}

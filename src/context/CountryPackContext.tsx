@@ -27,8 +27,8 @@ interface CountryPackContextValue {
 }
 
 const CountryPackContext = createContext<CountryPackContextValue>({
-  activePack: getCountryPackById('benin_agriconnect'),
-  activePackId: 'benin_agriconnect',
+  activePack: null,
+  activePackId: 'panafrican',
   isLocked: false,
   availablePacks: ALL_COUNTRY_PACKS,
   setActivePackId: () => {},
@@ -47,8 +47,9 @@ export const CountryPackProvider: React.FC<{ children: React.ReactNode }> = ({ c
     } catch {
       // ignore storage errors
     }
-    // Par défaut : Bénin AgriConnect (modifiable en 1 clic dans la barre de navigation)
-    return 'benin_agriconnect';
+    // Par défaut : Mode Pan-Africain neutre (modifiable en 1 clic dans la barre de navigation
+    // ou verrouillable via VITE_LOCKED_COUNTRY_PACK pour un déploiement dédié pays)
+    return 'panafrican';
   });
 
   useEffect(() => {
