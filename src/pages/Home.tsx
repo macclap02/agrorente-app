@@ -4,12 +4,16 @@ import {
   Sprout,
   Calculator,
   Users,
-  BookOpen,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Landmark,
+  Sparkles,
+  Layers,
 } from 'lucide-react';
 import { resolveAssetUrl } from '../utils/assetsUrl';
+import { useCountryPack } from '../context/CountryPackContext';
+import { crops as allCrops } from '../data/crops';
 
 const EQUIPMENT_SLIDES = [
   {
@@ -64,6 +68,7 @@ const EQUIPMENT_SLIDES = [
 ];
 
 const Home = () => {
+  const { activePack } = useCountryPack();
   const [currentSlide, setCurrentSlide] = useState(0);
 
   // Auto-advance slide every 3.5 seconds
@@ -79,36 +84,36 @@ const Home = () => {
 
   const features = [
     {
-      icon: Sprout,
-      title: 'Cultures Stratégiques',
+      icon: Layers,
+      title: 'Parcellage & Agroécologie',
       description:
-        'Découvrez les meilleures cultures conventionnelles et alternatives adaptées aux sols sub-sahariens.',
+        'Découpez votre terrain en lots synergiques : arbres + légumineuses (soja/niébé), plantes compagnes/concurrentes et 3 Sœurs.',
+      link: '/parcellage',
+      color: 'text-teal-600 dark:text-teal-400',
+    },
+    {
+      icon: Sprout,
+      title: 'Cultures & Valorisations',
+      description:
+        'Découvrez 79 filières adaptées aux sols africains et leurs débouchés haute valeur (dont distillation / eau-de-vie).',
       link: '/cultures',
       color: 'text-emerald-600 dark:text-emerald-400',
     },
     {
       icon: Calculator,
-      title: 'Simulateur Intelligent',
+      title: 'Simulateur & Audit 5 Ans',
       description:
-        'Estimation de rendements basée sur les données FAOSTAT pour optimiser vos investissements.',
+        'Estimation de rendements et Business Plan bancable basés sur les données pédologiques et FAOSTAT.',
       link: '/simulator',
       color: 'text-amber-600 dark:text-amber-400',
     },
     {
       icon: Users,
-      title: 'Réseau Professionnel',
+      title: 'Réseau & Guides',
       description:
-        'Accédez à un annuaire certifié de fournisseurs et coopératives par région.',
+        'Accédez à l’annuaire certifié de fournisseurs, coopératives et guides techniques pratiques.',
       link: '/directory',
       color: 'text-blue-600 dark:text-blue-400',
-    },
-    {
-      icon: BookOpen,
-      title: 'Expertise & Formation',
-      description:
-        'Articles techniques et guides pratiques pour maximiser votre productivité agricole.',
-      link: '/articles',
-      color: 'text-indigo-600 dark:text-indigo-400',
     },
   ];
 
@@ -133,15 +138,89 @@ const Home = () => {
             Simulez, analysez et cultivez la réussite.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center animate-slideUp delay-300">
-            <Link to="/simulator" className="btn-primary">
-              Lancer une Simulation
+            <Link to="/parcellage" className="btn-primary inline-flex items-center justify-center gap-2">
+              <Layers className="h-4 w-4" />
+              Parceller mon Terrain
             </Link>
-            <Link to="/cultures" className="btn-secondary">
+            <Link to="/simulator" className="btn-secondary">
+              Lancer un Audit
+            </Link>
+            <Link to="/cultures" className="px-6 py-3 rounded-xl font-semibold text-white bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 transition-all text-center">
               Explorer les Cultures
             </Link>
           </div>
         </div>
       </section>
+
+      {/* Bandeau Stratégique Country Pack Actif (ex. AgriConnect Bénin 2033, Togo ZAAP, CI PNIA, Sénégal DER) */}
+      {activePack && (
+        <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-teal-950 text-white p-6 md:p-10 shadow-2xl border border-emerald-500/30 space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-2 max-w-3xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black uppercase tracking-widest">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {activePack.flagEmoji} {activePack.programShortBadge}
+                </span>
+                <span className="text-xs font-semibold text-emerald-200/80">
+                  {activePack.visionReference}
+                </span>
+              </div>
+              <h2 className="text-2xl md:text-3xl font-black tracking-tight">
+                {activePack.programName}
+              </h2>
+              <p className="text-emerald-100/85 text-sm md:text-base leading-relaxed">
+                {activePack.programTagline}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 shrink-0">
+              <Link
+                to="/simulator"
+                className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-5 py-3 rounded-2xl font-black text-xs uppercase tracking-wider inline-flex items-center gap-2 shadow-lg transition-all"
+              >
+                <Landmark className="h-4 w-4" />
+                Simuler avec Financement Public
+              </Link>
+              <Link
+                to="/directory"
+                className="bg-white/10 hover:bg-white/20 text-white px-5 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 border border-white/20 transition-all"
+              >
+                Pôles & Guichets ({activePack.territorialPoles.length})
+              </Link>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-white/10 space-y-3">
+            <p className="text-[11px] font-black uppercase tracking-widest text-emerald-300">
+              Filières Prioritaires Subventionnées ({activePack.countryName} · Horizon {activePack.horizonYear})
+            </p>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {activePack.priorityCrops.map((policy) => {
+                const crop = allCrops.find((c) => c.id === policy.cropId);
+                return (
+                  <Link
+                    key={policy.cropId}
+                    to={`/cultures/${policy.cropId}`}
+                    className="bg-white/10 hover:bg-white/15 border border-white/15 rounded-2xl p-3.5 transition-all group"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-black text-sm text-white group-hover:text-emerald-300 transition-colors">
+                        {crop?.name || policy.cropId}
+                      </span>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200">
+                        #{policy.rank}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-emerald-100/80 line-clamp-2">
+                      {policy.nationalTarget || policy.subsidyHighlight}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Section Fonctionnalités */}
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 px-2">

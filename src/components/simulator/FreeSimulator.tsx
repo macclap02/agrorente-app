@@ -10,6 +10,7 @@ import { livestockGuides } from '../../data/livestockGuides';
 import { Link } from 'react-router-dom';
 import { useDirectory } from '../../hooks/useDirectory';
 import RecommendedProviders from './RecommendedProviders';
+import AgroecologyInsightsCard from './AgroecologyInsightsCard';
 import Logo from '../Logo';
 import { pb, isPocketBaseConfigured, pocStorage } from '../../lib/pocketbase';
 import { calculateColdChainImpact, isEligibleForColdChain, ARDMAC_PUREVER_CONFIG } from '../../services/coldChainService';
@@ -1268,6 +1269,17 @@ const FreeSimulator = ({
                                 </details>
                             )}
 
+                            {/* PARCELLAGE, COMPAGNES / CONCURRENTES, ARBRES+LÉGUMINEUSES, 3 SŒURS & DISTILLATION */}
+                            {!result.soilData.isPisciculture && !result.soilData.isLivestock && (
+                                <AgroecologyInsightsCard
+                                    cropId={result.cropId}
+                                    soilTexture={result.soilData.texture}
+                                    areaHa={parseFloat(area || '1') || 1}
+                                    country={countryName}
+                                    compact={true}
+                                />
+                            )}
+
                             {/* BANNIÈRE SIMULATION CROISÉE / FERME INTÉGRÉE (Si Pisciculture ou Élevage) */}
                             {(result.soilData.isPisciculture || result.soilData.isLivestock) && (
                                 <div className="bg-gradient-to-br from-emerald-800 via-teal-900 to-slate-900 text-white rounded-3xl p-6 shadow-xl border border-emerald-700/50 space-y-4">
@@ -1277,23 +1289,23 @@ const FreeSimulator = ({
                                         </div>
                                         <div>
                                             <span className="bg-emerald-500/30 text-emerald-200 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border border-emerald-400/30">
-                                                Optimisation Foncière & Synergies
+                                                Parcellage & Synergies Ferme Intégrée
                                             </span>
                                             <h4 className="text-base font-black text-white mt-1">
-                                                Envisagez une exploitation mixte et synergique
+                                                Parceller votre terrain en exploitation mixte et synergique
                                             </h4>
                                         </div>
                                     </div>
                                     <p className="text-xs text-emerald-100/90 leading-relaxed">
-                                        Posséder un terrain de plusieurs hectares offre l'opportunité de créer une <strong>ferme multidisciplinaire</strong> : votre production principale ({allCrops.find(c => c.id === result.cropId)?.name}) associée à du maraîchage fertilisé sur sol <strong>{result.soilData.texture}</strong> permet de valoriser 100% de votre terre sans dépendre d'une monoculture.
+                                        Posséder un terrain offre l'opportunité de créer une <strong>ferme multidisciplinaire</strong> : votre production principale ({allCrops.find(c => c.id === result.cropId)?.name}) associée à du maraîchage fertilisé et des légumineuses sur sol <strong>{result.soilData.texture}</strong> valorise 100% de votre terre sans dépendre d'une monoculture.
                                     </p>
                                     <div className="pt-2 flex flex-col sm:flex-row gap-3">
-                                        <a
-                                            href="/premium"
+                                        <Link
+                                            to={`/parcellage?area=${encodeURIComponent(area || '2')}&country=${encodeURIComponent(countryName)}&soil=${encodeURIComponent(result.soilData.texture || 'limoneux')}`}
                                             className="btn-primary !py-3 !px-5 !text-xs font-black uppercase tracking-wider text-center shadow-lg hover:scale-[1.02] transition-transform"
                                         >
-                                            Simuler une Ferme Multidisciplinaire →
-                                        </a>
+                                            Ouvrir le Parcellage de mon terrain →
+                                        </Link>
                                     </div>
                                 </div>
                             )}

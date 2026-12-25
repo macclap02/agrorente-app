@@ -1,155 +1,301 @@
 // project/src/services/agroServices.ts
 import { cropsFinancialData } from '../data/crops_financial_data';
+import { detectTerritorialPole, ALL_COUNTRY_PACKS } from '../packs';
 import type { SoilData, UserContext, MarketData } from '../types/simulator';
 
 export type { SoilData, UserContext, MarketData };
 
+const SOILGRIDS_CACHE_PREFIX = 'agrorente_soilgrids_v2_';
+const SOILGRIDS_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours
+const soilMemoryCache = new Map<string, { fetchedAt: number; data: SoilData }>();
 
+function classifyTextureFromPercentages(
+    clayPct: number,
+    sandPct: number,
+    siltPct: number,
+    lat: number
+): SoilData['texture'] {
+    if (sandPct >= 70) return 'sableux';
+    if (clayPct >= 38) return 'argileux';
+    if (sandPct >= 52 && clayPct < 22) return 'franco-sableux';
+    if (clayPct >= 24 && clayPct < 38 && lat >= 8.5 && lat <= 14.5) {
+        // Sols ferrugineux tropicaux / ferrallitiques typiques des savanes soudaniennes
+        return 'latéritique';
+    }
+    if (siltPct >= 28 || (clayPct >= 15 && clayPct < 35 && sandPct < 55)) return 'limoneux';
+    return 'franco-sableux';
+}
 
-export const agroServices = {
-    /**
-     * Simule une requête iSDAsoil sur la base de coordonnées GPS
-     * En production, ce serait un fetch vers l'API iSDAsoil
-     */
-    async getSoilData(lat: number, lon: number): Promise<SoilData> {
-        // Simulation déterministe basée sur les coordonnées pour la démo
-        // Utilise une grille plus fine pour identifier 5 types de sols distincts
-        
-        let texture: SoilData['texture'];
-        let ph = 6.5;
-        
-        // Hash déterministe basé sur les coordonnées pour la variété
-        const latHash = Math.abs(Math.floor(lat * 100)) % 100;
-        const lonHash = Math.abs(Math.floor(lon * 100)) % 100;
-        const combinedHash = (latHash + lonHash) % 100;
-        
-        // Détection par région géographique + hash pour variété locale
-        
-        // 1. SÉNÉGAL (Lat ~12-17, Lon ~-17 à -11)
-        if (lat >= 12 && lat <= 17 && lon >= -17 && lon <= -11) {
-            if (lon < -16.5) {
-                // Niayes (bande côtière ouest) - sableux dominant
-                texture = combinedHash < 70 ? 'sableux' : 'franco-sableux';
-                ph = 6.8;
-            } else if (lon < -15) {
-                // Centre-Ouest (Thiès, Diourbel) - mixte
-                texture = combinedHash < 40 ? 'sableux' : combinedHash < 75 ? 'franco-sableux' : 'latéritique';
-                ph = 6.5;
-            } else if (lat < 14) {
-                // Sud (Casamance) - argileux/limoneux
-                texture = combinedHash < 50 ? 'argileux' : 'limoneux';
-                ph = 5.8;
-            } else {
-                // Nord et Est - latéritique
-                texture = combinedHash < 80 ? 'latéritique' : 'franco-sableux';
-                ph = 6.0;
-            }
+function detectCountryAndPoleFromCoords(lat: number, lon: number): {
+    countryName?: string;
+    regionDetected: string;
+    poleCode?: string;
+    poleName?: string;
+    agencyName?: string;
+} {
+    for (const pack of ALL_COUNTRY_PACKS) {
+        const pole = detectTerritorialPole(pack, lat, lon);
+        if (pole) {
+            return {
+                countryName: pack.countryName,
+                regionDetected: `${pack.countryName} — ${pole.name} (${pole.code})`,
+                poleCode: pole.code,
+                poleName: pole.name,
+                agencyName: pole.agencyName,
+            };
         }
-        // 2. BÉNIN (Lat ~6-12, Lon ~1-3.5)
-        else if (lat >= 6 && lat <= 12 && lon >= 1 && lon <= 3.5) {
-            if (lat < 7) {
-                // Sud Bénin (côtier) - sableux avec zones limoneuses
-                texture = combinedHash < 60 ? 'sableux' : 'limoneux';
-                ph = 6.8;
-            } else if (lat < 9) {
-                // Centre (Collines, Zou) - limoneux dominant
-                texture = combinedHash < 70 ? 'limoneux' : combinedHash < 90 ? 'franco-sableux' : 'argileux';
-                ph = 6.3;
-            } else {
-                // Nord (Borgou, Alibori) - latéritique avec zones argileuses
-                texture = combinedHash < 50 ? 'latéritique' : combinedHash < 80 ? 'argileux' : 'franco-sableux';
-                ph = 6.0;
-            }
-        }
-        // 3. CÔTE D'IVOIRE (Lat ~4-11, Lon ~-8 à -2)
-        else if (lat >= 4 && lat <= 11 && lon >= -8 && lon <= -2) {
-            if (lon > -5) {
-                // Est (savane) - latéritique
-                texture = combinedHash < 75 ? 'latéritique' : 'franco-sableux';
-                ph = 6.0;
-            } else if (lat < 6) {
-                // Sud-ouest (forêt) - limoneux/argileux
-                texture = combinedHash < 60 ? 'limoneux' : 'argileux';
-                ph = 5.5;
-            } else {
-                // Centre et ouest - mixte
-                texture = combinedHash < 40 ? 'latéritique' : combinedHash < 70 ? 'limoneux' : 'franco-sableux';
-                ph = 6.2;
-            }
-        }
-        // 4. BURKINA/MALI/NIGER (zone sahélienne)
-        else if (lat >= 10 && lat <= 16 && (lon >= -6 && lon <= 4)) {
-            texture = combinedHash < 70 ? 'latéritique' : 'franco-sableux';
-            ph = 6.0;
-        }
-        // 5. ZONE CÔTIÈRE GÉNÉRIQUE (Togo, Ghana, etc.)
-        else if (lat >= 4 && lat <= 12 && lon >= -5 && lon <= 2) {
-            if (lat < 7) {
-                // Très côtier - sableux
-                texture = combinedHash < 65 ? 'sableux' : 'franco-sableux';
-                ph = 6.8;
-            } else {
-                // Intérieur - mixte
-                texture = combinedHash < 30 ? 'sableux' : combinedHash < 55 ? 'franco-sableux' : combinedHash < 80 ? 'limoneux' : 'latéritique';
-                ph = 6.4;
-            }
-        }
-        // 6. PAR DÉFAUT - Afrique de l'Ouest tropicale générique
-        else {
-            // Zone tropicale Ouest-Africaine (4-14°N, -10° à +10°E)
-            // 70% de cette zone = terre rouge/latéritique (ferralitique)
-            if (lat >= 4 && lat <= 14 && lon >= -10 && lon <= 10) {
-                // Afrique de l'Ouest tropicale = latéritique dominant
-                // répartition réaliste basée sur la géologie régionale
-                if (combinedHash < 70) {
-                    texture = 'latéritique'; // Terre rouge typique (70%)
-                    ph = 6.0;
-                } else if (combinedHash < 85) {
-                    texture = 'franco-sableux'; // Zones de transition (15%)
-                    ph = 6.2;
-                } else if (combinedHash < 95) {
-                    texture = 'limoneux'; // Vallées et bas-fonds (10%)
-                    ph = 6.5;
-                } else {
-                    texture = 'sableux'; // Zones côtières rares (5%)
-                    ph = 6.8;
-                }
-            } else {
-                // Hors zone tropicale Ouest-Africaine - distribution équilibrée
-                if (combinedHash < 20) texture = 'sableux';
-                else if (combinedHash < 40) texture = 'franco-sableux';
-                else if (combinedHash < 60) texture = 'limoneux';
-                else if (combinedHash < 80) texture = 'argileux';
-                else texture = 'latéritique';
-                
-                ph = texture === 'argileux' ? 5.8 : texture === 'latéritique' ? 6.0 : 6.5;
-            }
-        }
-        
-        // Déterminer la confiance et la région
-        let confidence: 'high' | 'medium' | 'low' = 'medium';
-        let regionDetected = 'Afrique de l\'Ouest (générique)';
-        
-        if (lat >= 6 && lat <= 12 && lon >= 1 && lon <= 3.5) {
-            regionDetected = lat < 7 ? 'Bénin - Sud (côtier)' : 
-                            lat < 9 ? 'Bénin - Centre' : 'Bénin - Nord';
-            confidence = 'high';
-        } else if (lat >= 4 && lat <= 14 && lon >= -10 && lon <= 10) {
-            regionDetected = 'Afrique de l\'Ouest tropicale';
-            confidence = 'medium';
-        } else {
-            confidence = 'low';
-        }
-        
+    }
+
+    if (lat >= 6 && lat <= 12.5 && lon >= 0.7 && lon <= 3.9) {
+        return {
+            countryName: 'Bénin',
+            regionDetected: lat < 7 ? 'Bénin - Sud (côtier)' : lat < 9 ? 'Bénin - Centre' : 'Bénin - Nord',
+        };
+    }
+    if (lat >= 12 && lat <= 17 && lon >= -17.6 && lon <= -11.3) {
+        return { countryName: 'Sénégal', regionDetected: 'Sénégal' };
+    }
+    if (lat >= 4.3 && lat <= 10.8 && lon >= -8.6 && lon <= -2.5) {
+        return { countryName: "Côte d'Ivoire", regionDetected: "Côte d'Ivoire" };
+    }
+    if (lat >= 4 && lat <= 14 && lon >= -10 && lon <= 10) {
+        return { regionDetected: "Afrique de l'Ouest tropicale" };
+    }
+    return { regionDetected: "Afrique de l'Ouest (générique)" };
+}
+
+async function fetchLiveSoilGrids(lat: number, lon: number): Promise<Partial<SoilData> | null> {
+    if (typeof fetch !== 'function') return null;
+    // Évite les appels réseau lents pendant les tests unitaires Vitest
+    if (typeof process !== 'undefined' && process.env?.VITEST) return null;
+
+    const url =
+        `https://rest.isric.org/soilgrids/v2.0/properties/query` +
+        `?lon=${lon.toFixed(4)}&lat=${lat.toFixed(4)}` +
+        `&property=phh2o&property=clay&property=sand&property=silt&property=soc&property=nitrogen` +
+        `&depth=0-5cm&depth=5-15cm&depth=15-30cm&value=mean`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+
+    try {
+        const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+        if (!res.ok) return null;
+        const json = await res.json();
+        const layers: any[] = json?.properties?.layers;
+        if (!Array.isArray(layers) || layers.length === 0) return null;
+
+        const avgMetric = (name: string): number | null => {
+            const layer = layers.find((l) => l?.name === name);
+            if (!layer || !Array.isArray(layer.depths)) return null;
+            const vals = layer.depths
+                .map((d: any) => d?.values?.mean)
+                .filter((v: any) => typeof v === 'number' && Number.isFinite(v));
+            if (vals.length === 0) return null;
+            return vals.reduce((a: number, b: number) => a + b, 0) / vals.length;
+        };
+
+        const rawPh = avgMetric('phh2o'); // pH * 10
+        const rawClay = avgMetric('clay'); // g/kg -> /10 = %
+        const rawSand = avgMetric('sand'); // g/kg -> /10 = %
+        const rawSilt = avgMetric('silt'); // g/kg -> /10 = %
+        const rawSoc = avgMetric('soc'); // dg/kg -> /10 = g/kg
+        const rawNitrogen = avgMetric('nitrogen'); // cg/kg -> /100 = g/kg
+
+        if (rawPh === null && rawClay === null && rawSand === null) return null;
+
+        const clayPercent = rawClay !== null ? Math.round((rawClay / 10) * 10) / 10 : 22;
+        const sandPercent = rawSand !== null ? Math.round((rawSand / 10) * 10) / 10 : 52;
+        const siltPercent = rawSilt !== null ? Math.round((rawSilt / 10) * 10) / 10 : Math.max(0, Math.round((100 - clayPercent - sandPercent) * 10) / 10);
+        const ph = rawPh !== null ? Math.round((rawPh / 10) * 10) / 10 : 6.3;
+        const socGkg = rawSoc !== null ? Math.round((rawSoc / 10) * 10) / 10 : undefined;
+        const nitrogenGkg = rawNitrogen !== null ? Math.round((rawNitrogen / 100) * 100) / 100 : undefined;
+
+        const texture = classifyTextureFromPercentages(clayPercent, sandPercent, siltPercent, lat);
+        const organicMatter: SoilData['organicMatter'] =
+            socGkg !== undefined ? (socGkg < 10 ? 'faible' : socGkg < 20 ? 'moyen' : 'élevé') : 'moyen';
+        const nitrogen: SoilData['nitrogen'] =
+            nitrogenGkg !== undefined ? (nitrogenGkg < 0.8 ? 'faible' : nitrogenGkg < 1.6 ? 'moyen' : 'bon') : 'moyen';
+
         return {
             ph,
             texture,
-            organicMatter: texture === 'sableux' || texture === 'latéritique' ? 'faible' : 
-                           texture === 'franco-sableux' ? 'moyen' : 'élevé',
+            organicMatter,
+            nitrogen,
+            clayPercent,
+            sandPercent,
+            siltPercent,
+            socGkg,
+            nitrogenGkg,
+            source: 'ISRIC SoilGrids v2.0 (Satellite 250m)',
+            isLiveSatellite: true,
+            fetchedAt: new Date().toISOString().slice(0, 10),
+            confidence: 'high',
+        };
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+export const agroServices = {
+    /**
+     * Récupère le profil pédologique réel via ISRIC SoilGrids v2.0 (résolution 250m, 0–30 cm)
+     * avec cache 30 jours et bascule 100 % transparente sur une estimation régionale hors-ligne
+     * si l'API est injoignable. Détecte également le Pôle Territorial officiel (ex. ATDA PDA 1–7).
+     */
+    async getSoilData(lat: number, lon: number): Promise<SoilData> {
+        const cacheKey = `${lat.toFixed(2)}_${lon.toFixed(2)}`;
+        const geo = detectCountryAndPoleFromCoords(lat, lon);
+
+        const mem = soilMemoryCache.get(cacheKey);
+        if (mem && Date.now() - mem.fetchedAt < SOILGRIDS_TTL_MS) {
+            return mem.data;
+        }
+
+        if (typeof localStorage !== 'undefined') {
+            try {
+                const raw = localStorage.getItem(SOILGRIDS_CACHE_PREFIX + cacheKey);
+                if (raw) {
+                    const parsed = JSON.parse(raw) as { fetchedAt: number; data: SoilData };
+                    if (Date.now() - parsed.fetchedAt < SOILGRIDS_TTL_MS && parsed.data?.source) {
+                        soilMemoryCache.set(cacheKey, parsed);
+                        return parsed.data;
+                    }
+                }
+            } catch {
+                // ignore storage errors
+            }
+        }
+
+        // 1. Appel réel ISRIC SoilGrids v2.0
+        const live = await fetchLiveSoilGrids(lat, lon);
+        if (live && live.texture && typeof live.ph === 'number') {
+            const liveSoil: SoilData = {
+                ph: live.ph,
+                texture: live.texture,
+                organicMatter: live.organicMatter || 'moyen',
+                nitrogen: live.nitrogen || 'moyen',
+                clayPercent: live.clayPercent,
+                sandPercent: live.sandPercent,
+                siltPercent: live.siltPercent,
+                socGkg: live.socGkg,
+                nitrogenGkg: live.nitrogenGkg,
+                source: 'ISRIC SoilGrids v2.0 (Satellite 250m)',
+                isLiveSatellite: true,
+                fetchedAt: live.fetchedAt,
+                confidence: 'high',
+                regionDetected: geo.regionDetected,
+                territorialPoleCode: geo.poleCode,
+                territorialPoleName: geo.poleName,
+                territorialAgency: geo.agencyName,
+            };
+            const cacheEntry = { fetchedAt: Date.now(), data: liveSoil };
+            soilMemoryCache.set(cacheKey, cacheEntry);
+            if (typeof localStorage !== 'undefined') {
+                try {
+                    localStorage.setItem(SOILGRIDS_CACHE_PREFIX + cacheKey, JSON.stringify(cacheEntry));
+                } catch {
+                    // ignore quota errors
+                }
+            }
+            return liveSoil;
+        }
+
+        // 2. Fallback agro-pédologique zonal 100 % transparent (mode hors-ligne / sans réseau)
+        let texture: SoilData['texture'];
+        let ph = 6.5;
+
+        const latHash = Math.abs(Math.floor(lat * 100)) % 100;
+        const lonHash = Math.abs(Math.floor(lon * 100)) % 100;
+        const combinedHash = (latHash + lonHash) % 100;
+
+        if (lat >= 12 && lat <= 17 && lon >= -17.6 && lon <= -11) {
+            if (lon < -16.5) {
+                texture = combinedHash < 70 ? 'sableux' : 'franco-sableux';
+                ph = 6.8;
+            } else if (lon < -15) {
+                texture = combinedHash < 40 ? 'sableux' : combinedHash < 75 ? 'franco-sableux' : 'latéritique';
+                ph = 6.5;
+            } else if (lat < 14) {
+                texture = combinedHash < 50 ? 'argileux' : 'limoneux';
+                ph = 5.8;
+            } else {
+                texture = combinedHash < 80 ? 'latéritique' : 'franco-sableux';
+                ph = 6.0;
+            }
+        } else if (lat >= 6 && lat <= 12.5 && lon >= 0.7 && lon <= 3.9) {
+            if (lat < 7) {
+                // Sud Bénin (Terre de barre / littoral)
+                texture = combinedHash < 55 ? 'franco-sableux' : combinedHash < 85 ? 'sableux' : 'limoneux';
+                ph = 6.4;
+            } else if (lat < 9) {
+                // Centre (Zou, Collines)
+                texture = combinedHash < 65 ? 'limoneux' : combinedHash < 90 ? 'franco-sableux' : 'argileux';
+                ph = 6.3;
+            } else {
+                // Nord (Borgou, Donga, Atacora, Alibori)
+                texture = combinedHash < 50 ? 'latéritique' : combinedHash < 80 ? 'argileux' : 'franco-sableux';
+                ph = 6.0;
+            }
+        } else if (lat >= 4 && lat <= 11 && lon >= -8.6 && lon <= -2.5) {
+            if (lon > -5) {
+                texture = combinedHash < 75 ? 'latéritique' : 'franco-sableux';
+                ph = 6.0;
+            } else if (lat < 6) {
+                texture = combinedHash < 60 ? 'limoneux' : 'argileux';
+                ph = 5.5;
+            } else {
+                texture = combinedHash < 40 ? 'latéritique' : combinedHash < 70 ? 'limoneux' : 'franco-sableux';
+                ph = 6.2;
+            }
+        } else if (lat >= 10 && lat <= 16 && lon >= -6 && lon <= 4) {
+            texture = combinedHash < 70 ? 'latéritique' : 'franco-sableux';
+            ph = 6.0;
+        } else if (lat >= 4 && lat <= 14 && lon >= -10 && lon <= 10) {
+            if (combinedHash < 65) {
+                texture = 'latéritique';
+                ph = 6.0;
+            } else if (combinedHash < 85) {
+                texture = 'franco-sableux';
+                ph = 6.2;
+            } else if (combinedHash < 95) {
+                texture = 'limoneux';
+                ph = 6.5;
+            } else {
+                texture = 'sableux';
+                ph = 6.8;
+            }
+        } else {
+            if (combinedHash < 20) texture = 'sableux';
+            else if (combinedHash < 40) texture = 'franco-sableux';
+            else if (combinedHash < 60) texture = 'limoneux';
+            else if (combinedHash < 80) texture = 'argileux';
+            else texture = 'latéritique';
+            ph = texture === 'argileux' ? 5.8 : texture === 'latéritique' ? 6.0 : 6.5;
+        }
+
+        const confidence: SoilData['confidence'] = geo.poleCode ? 'medium' : 'low';
+
+        return {
+            ph,
+            texture,
+            organicMatter:
+                texture === 'sableux' || texture === 'latéritique'
+                    ? 'faible'
+                    : texture === 'franco-sableux'
+                      ? 'moyen'
+                      : 'élevé',
             nitrogen: texture === 'sableux' || texture === 'latéritique' ? 'faible' : 'moyen',
-            source: 'iSDAsoil (Simulation)',
+            source: 'Estimation pédologique régionale (Hors-ligne)',
+            isLiveSatellite: false,
+            fetchedAt: new Date().toISOString().slice(0, 10),
             confidence,
-            regionDetected
+            regionDetected: geo.regionDetected,
+            territorialPoleCode: geo.poleCode,
+            territorialPoleName: geo.poleName,
+            territorialAgency: geo.agencyName,
         };
     },
 
@@ -165,14 +311,23 @@ export const agroServices = {
             texture: userTexture,
             userVerified: true,
             userCorrectedTexture: userTexture !== soilData.texture ? userTexture : undefined,
-            source: 'iSDAsoil (Corrigé par utilisateur)',
-            // Recalculer les propriétés dérivées
-            organicMatter: userTexture === 'sableux' || userTexture === 'latéritique' ? 'faible' : 
-                          userTexture === 'franco-sableux' ? 'moyen' : 'élevé',
+            source: 'Vérifié par l’exploitant (Terrain)',
+            confidence: 'high',
+            organicMatter:
+                userTexture === 'sableux' || userTexture === 'latéritique'
+                    ? 'faible'
+                    : userTexture === 'franco-sableux'
+                      ? 'moyen'
+                      : 'élevé',
             nitrogen: userTexture === 'sableux' || userTexture === 'latéritique' ? 'faible' : 'moyen',
-            ph: userTexture === 'argileux' ? 5.8 : 
-                userTexture === 'latéritique' ? 6.0 : 
-                userTexture === 'sableux' ? 6.8 : 6.5
+            ph:
+                userTexture === 'argileux'
+                    ? 5.8
+                    : userTexture === 'latéritique'
+                      ? 6.0
+                      : userTexture === 'sableux'
+                        ? 6.8
+                        : 6.5,
         };
     },
 
@@ -447,33 +602,46 @@ export const agroServices = {
      * Remplace le système binaire (optimal/tolerated/unsuitable) par des scores précis
      */
     getGranularRecommendations(soilTexture: SoilData['texture'], limit: number = 8) {
-        // Matrice de scores granulaires (0-100) pour chaque culture sur chaque sol
+        // Matrice de scores granulaires (0-100) alignée sur les IDs réels du catalogue crops.ts
         const granularScores: Record<string, Record<SoilData['texture'], number>> = {
             // Légumes à bulbes
             'oignon': { 'limoneux': 92, 'franco-sableux': 85, 'sableux': 78, 'argileux': 25, 'latéritique': 20 },
+            'oignon-contre-saison': { 'limoneux': 93, 'franco-sableux': 86, 'sableux': 79, 'argileux': 25, 'latéritique': 22 },
             'ail': { 'limoneux': 90, 'franco-sableux': 82, 'sableux': 75, 'argileux': 30, 'latéritique': 25 },
             
-            // Solanacées
-            'tomate': { 'limoneux': 95, 'franco-sableux': 88, 'sableux': 82, 'argileux': 45, 'latéritique': 15 },
+            // Solanacées & maraîchage
+            'tomate-contre-saison': { 'limoneux': 95, 'franco-sableux': 88, 'sableux': 82, 'argileux': 45, 'latéritique': 15 },
             'piment': { 'limoneux': 88, 'franco-sableux': 90, 'sableux': 75, 'argileux': 40, 'latéritique': 10 },
+            'gombo': { 'limoneux': 86, 'franco-sableux': 84, 'sableux': 76, 'argileux': 78, 'latéritique': 55 },
             
-            // Céréales et légumineuses
+            // Céréales et légumineuses fixatrices d'azote
             'mais': { 'limoneux': 85, 'franco-sableux': 82, 'sableux': 78, 'argileux': 70, 'latéritique': 55 },
+            'sorgho': { 'limoneux': 78, 'franco-sableux': 80, 'sableux': 76, 'argileux': 74, 'latéritique': 86 },
+            'mil': { 'limoneux': 72, 'franco-sableux': 82, 'sableux': 88, 'argileux': 45, 'latéritique': 84 },
             'riz': { 'limoneux': 75, 'franco-sableux': 70, 'argileux': 88, 'sableux': 45, 'latéritique': 30 },
-            'soja': { 'limoneux': 88, 'franco-sableux': 85, 'sableux': 80, 'argileux': 65, 'latéritique': 50 },
+            'soja': { 'limoneux': 88, 'franco-sableux': 85, 'sableux': 80, 'argileux': 65, 'latéritique': 55 },
+            'niebe': { 'limoneux': 84, 'franco-sableux': 89, 'sableux': 90, 'argileux': 55, 'latéritique': 80 },
+            'arachide': { 'limoneux': 82, 'franco-sableux': 90, 'sableux': 92, 'argileux': 30, 'latéritique': 72 },
+            'pois_angole': { 'limoneux': 84, 'franco-sableux': 86, 'sableux': 84, 'argileux': 60, 'latéritique': 86 },
             
-            // Cultures industrielles
+            // Cultures industrielles & pérennes
             'coton': { 'limoneux': 85, 'franco-sableux': 88, 'sableux': 82, 'argileux': 60, 'latéritique': 70 },
-            'anacarde': { 'limoneux': 75, 'franco-sableux': 80, 'latéritique': 90, 'sableux': 70, 'argileux': 65 },
+            'anacarde_benin': { 'limoneux': 75, 'franco-sableux': 84, 'latéritique': 92, 'sableux': 82, 'argileux': 55 },
+            'avocat': { 'limoneux': 90, 'franco-sableux': 86, 'latéritique': 76, 'sableux': 68, 'argileux': 45 },
+            'cacao': { 'limoneux': 90, 'franco-sableux': 84, 'argileux': 72, 'sableux': 35, 'latéritique': 40 },
             
             // Tubercules et racines
-            'manioc': { 'limoneux': 70, 'franco-sableux': 85, 'sableux': 88, 'latéritique': 82, 'argileux': 40 },
+            'manioc': { 'limoneux': 74, 'franco-sableux': 85, 'sableux': 88, 'latéritique': 82, 'argileux': 40 },
+            'patate-douce-orange': { 'limoneux': 86, 'franco-sableux': 88, 'sableux': 84, 'latéritique': 68, 'argileux': 48 },
             'gingembre': { 'limoneux': 92, 'franco-sableux': 78, 'sableux': 65, 'argileux': 55, 'latéritique': 45 },
             
-            // Fruits
-            'ananas': { 'limoneux': 82, 'franco-sableux': 85, 'latéritique': 88, 'sableux': 75, 'argileux': 50 },
-            'mangue': { 'limoneux': 80, 'franco-sableux': 85, 'latéritique': 88, 'sableux': 65, 'argileux': 70 },
+            // Fruits & Cucurbitacées
+            'ananas': { 'limoneux': 82, 'franco-sableux': 86, 'latéritique': 88, 'sableux': 78, 'argileux': 45 },
+            'mangue-contre-saison': { 'limoneux': 82, 'franco-sableux': 86, 'latéritique': 90, 'sableux': 72, 'argileux': 65 },
             'banane': { 'limoneux': 88, 'franco-sableux': 85, 'argileux': 80, 'sableux': 60, 'latéritique': 50 },
+            'banane_plantain': { 'limoneux': 90, 'franco-sableux': 84, 'argileux': 82, 'sableux': 55, 'latéritique': 50 },
+            'papaye_solo': { 'limoneux': 88, 'franco-sableux': 86, 'sableux': 80, 'argileux': 45, 'latéritique': 60 },
+            'pasteque': { 'limoneux': 86, 'franco-sableux': 90, 'sableux': 91, 'argileux': 35, 'latéritique': 58 },
             
             // Alternative/High value
             'moringa': { 'limoneux': 85, 'franco-sableux': 88, 'sableux': 90, 'latéritique': 85, 'argileux': 70 },

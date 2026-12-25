@@ -20,6 +20,7 @@ import { crops } from '../../data/crops';
 import { Leaf, Sparkles } from 'lucide-react';
 import { MachineryBrokerageModal } from '../brokerage/MachineryBrokerageModal';
 import { ExpertConsultingReport } from './ExpertConsultingReport';
+import { PublicFinancingCard } from './PublicFinancingCard';
 
 interface BusinessPlanDashboardProps {
     result: SimResult;
@@ -254,6 +255,9 @@ export const PremiumBusinessPlan: React.FC<BusinessPlanDashboardProps> = ({
                         </div>
                     </div>
 
+                    {/* COMPARATEUR BANCABILITÉ PROGRAMME NATIONAL (FNDA / MIFA / DER) */}
+                    <PublicFinancingCard businessPlan={businessPlan} location={location} />
+
                     {/* RAPPORT CONSULTING EXPERT : FISCALITÉ, IOT & MACHINISME AGRICOLE */}
                     <ExpertConsultingReport
                         result={result}
@@ -281,6 +285,9 @@ export const PremiumBusinessPlan: React.FC<BusinessPlanDashboardProps> = ({
 
                     {/* Executive Summary */}
                     <ExecutiveSummary businessPlan={businessPlan} />
+
+                    {/* Comparateur Bancabilité Programme National (FNDA / MIFA / DER) */}
+                    <PublicFinancingCard businessPlan={businessPlan} location={location} />
 
             {/* Project Overview (New) */}
             <div className="grid md:grid-cols-2 gap-8">

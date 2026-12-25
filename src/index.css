@@ -9,6 +9,11 @@
   --accent: #f59e0b;
   --background: #f8fafc;
   --surface: #ffffff;
+  --heading-color: #0f172a;
+}
+
+.dark {
+  --heading-color: #f8fafc;
 }
 
 @layer base {
@@ -29,13 +34,15 @@
     overscroll-behavior-y: none;
   }
 
+  /* Utilise une variable CSS (spécificité 0,0,1) pour ne jamais écraser les classes utilitaires Tailwind (ex. text-slate-900 sur fond clair en dark mode) */
   h1,
   h2,
   h3,
   h4,
   h5,
   h6 {
-    @apply font-bold text-slate-900 tracking-tight dark:text-slate-50;
+    @apply font-bold tracking-tight;
+    color: var(--heading-color);
   }
 
   @media (max-width: 768px) {

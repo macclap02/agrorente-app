@@ -8,8 +8,10 @@ import DirectorySearch from '../components/directory/DirectorySearch';
 import OpportunityList from '../components/directory/OpportunityList';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { mockOpportunities } from '../data/opportunities';
+import { useCountryPack } from '../context/CountryPackContext';
 
 const Directory = () => {
+  const { activePack } = useCountryPack();
   const [viewMode, setViewMode] = React.useState<'directory' | 'opportunities'>('directory');
   const {
     organizations,
@@ -23,6 +25,15 @@ const Directory = () => {
     setSearchQuery,
     userLocation,
   } = useDirectory();
+
+  const prioritizedOpportunities = React.useMemo(() => {
+    if (!activePack) return mockOpportunities;
+    return [...mockOpportunities].sort((a, b) => {
+      const aMatch = a.criteria?.country?.includes(activePack.countryName) ? 0 : 1;
+      const bMatch = b.criteria?.country?.includes(activePack.countryName) ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }, [activePack]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-20">
@@ -103,18 +114,24 @@ const Directory = () => {
         </>
       ) : (
         <div className="animate-slideUp">
-          <div className="mb-6 bg-blue-50 border border-blue-100 p-4 rounded-xl flex gap-3">
-            <div className="bg-blue-100 p-2 rounded-lg h-fit">
-              <AlertCircle className="h-5 w-5 text-blue-600" />
+          <div className="mb-6 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 p-4 rounded-2xl flex gap-3">
+            <div className="bg-emerald-100 dark:bg-emerald-900/50 p-2 rounded-lg h-fit">
+              <Banknote className="h-5 w-5 text-emerald-700 dark:text-emerald-300" />
             </div>
             <div>
-              <h3 className="font-bold text-blue-800 text-sm">Base de données en construction</h3>
-              <p className="text-xs text-blue-600 mt-1">
-                Nous recensons actuellement les opportunités pour 2025/2026. Si vous connaissez une subvention, contactez-nous pour l'ajouter.
+              <h3 className="font-black text-emerald-900 dark:text-emerald-200 text-sm">
+                {activePack
+                  ? `${activePack.flagEmoji} Guichets & Financements ${activePack.programShortBadge} prioritaires en tête`
+                  : 'Guichets de Financement & Subventions Agricoles UEMOA / CEDEAO'}
+              </h3>
+              <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80 mt-1">
+                {activePack
+                  ? `Inclut les dispositifs officiels (${activePack.financingWindows.map((w) => `${w.institution} ${w.windowCode}`).join(', ')}) et les programmes régionaux actifs 2026–${activePack.horizonYear}.`
+                  : 'Retrouvez les guichets publics bonifiés, subventions intrants/équipements et fonds de garantie actifs.'}
               </p>
             </div>
           </div>
-          <OpportunityList opportunities={mockOpportunities} />
+          <OpportunityList opportunities={prioritizedOpportunities} />
         </div>
       )}
     </div>

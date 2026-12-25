@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Sprout, Calculator, Users, BookOpen } from 'lucide-react';
+import { Home, Sprout, Calculator, Users, Layers } from 'lucide-react';
 
 // Haptic feedback helper
 const triggerHaptic = () => {
@@ -17,9 +17,9 @@ const FixedBottomNavigation = () => {
     // Item 3 (Simulateur) devient un FAB (Floating Action Button) central
     const navItems = [
         { path: '/', label: 'Accueil', icon: Home, showLabel: true },
-        { path: '/cultures', label: 'Cultures', icon: Sprout, showLabel: true },
+        { path: '/parcellage', label: 'Parcellage', icon: Layers, showLabel: true },
         { path: '/simulator', label: 'Simuler', icon: Calculator, isFab: true }, // FAB central
-        { path: '/articles', label: 'Guides', icon: BookOpen, showLabel: true },
+        { path: '/cultures', label: 'Cultures', icon: Sprout, showLabel: true },
         { path: '/directory', label: 'Annuaire', icon: Users, showLabel: true },
     ];
 
@@ -32,7 +32,7 @@ const FixedBottomNavigation = () => {
         <div className="lg:hidden fixed bottom-0 left-0 right-0 z-[100]">
             {/* Background avec safe area pour iPhone X+ */}
             <nav className="relative bg-slate-900/95 backdrop-blur-xl border-t border-white/10 flex items-end justify-around h-[72px] px-2 pb-[env(safe-area-inset-bottom,0px)] shadow-2xl shadow-black/20">
-                {navItems.map((item, index) => {
+                {navItems.map((item) => {
                     const isActive = location.pathname === item.path || 
                                    (item.path !== '/' && location.pathname.startsWith(item.path));
 

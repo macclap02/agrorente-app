@@ -1,39 +1,7 @@
 import { Opportunity } from "../types/database";
+import { getAllPackOpportunities } from "../packs";
 
-export const mockOpportunities: Opportunity[] = [
-    // -------------------------------------------------------------
-    // BÉNIN
-    // -------------------------------------------------------------
-    {
-        id: "benin-cajou-fndaj",
-        title: "Appui à la Filière Anacarde (Plants greffés)",
-        provider: "FNDAB (Fonds National de Développement Agricole)",
-        type: "SUBSIDY",
-        amount_range: "Subvention 50% sur les plants",
-        description: "Mécanisme de facilitation pour l'accès aux plants d'anacardiers greffés certifiés. Le FNDA prend en charge 50% du coût des plants pour les producteurs enregistrés.",
-        criteria: {
-            country: ["Bénin"],
-            crop: ["Anacarde"],
-            min_size_ha: 1,
-            user_status: ["individual", "cooperative"]
-        },
-        deadline: "Permanent"
-    },
-    {
-        id: "benin-fnm-agri",
-        title: "Crédit Agricole d'Amorçage",
-        provider: "FNM (Fonds National de Microfinance)",
-        type: "LOAN",
-        amount_range: "1M - 5M FCFA",
-        description: "Prêt à taux bonifié (max 8% l'an) pour les jeunes agri-preneurs s'installant dans les filières porteuses (Anacarde, Soja, Maraîchage).",
-        criteria: {
-            country: ["Bénin"],
-            crop: ["Anacarde", "Soja", "Tomate"],
-            min_size_ha: 0,
-            user_status: ["individual"]
-        }
-    },
-
+const baseOpportunities: Opportunity[] = [
     // -------------------------------------------------------------
     // CÔTE D'IVOIRE
     // -------------------------------------------------------------
@@ -111,4 +79,9 @@ export const mockOpportunities: Opportunity[] = [
         },
         link: "https://www.usadf.gov/apply"
     }
+];
+
+export const mockOpportunities: Opportunity[] = [
+    ...getAllPackOpportunities(),
+    ...baseOpportunities,
 ];

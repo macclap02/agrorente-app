@@ -10,7 +10,20 @@ export interface SoilData {
     texture: 'sableux' | 'argileux' | 'limoneux' | 'franco-sableux' | 'latéritique';
     organicMatter: 'faible' | 'moyen' | 'élevé';
     nitrogen: 'faible' | 'moyen' | 'bon';
-    source: 'iSDAsoil (Simulation)' | 'iSDAsoil (Corrigé par utilisateur)';
+    source:
+        | 'ISRIC SoilGrids v2.0 (Satellite 250m)'
+        | 'Estimation pédologique régionale (Hors-ligne)'
+        | 'Vérifié par l’exploitant (Terrain)';
+    isLiveSatellite?: boolean;
+    fetchedAt?: string;
+    clayPercent?: number;
+    sandPercent?: number;
+    siltPercent?: number;
+    socGkg?: number;
+    nitrogenGkg?: number;
+    territorialPoleCode?: string;
+    territorialPoleName?: string;
+    territorialAgency?: string;
     confidence: 'high' | 'medium' | 'low';
     regionDetected: string;
     userVerified?: boolean;
@@ -49,6 +62,8 @@ export interface SimParams {
     employmentModel?: EmploymentModel;
     includeSecondaryProducts?: boolean;
     investorProfile?: InvestmentTier;
+    /** Mode Intensification : utilise les semences certifiées / vitroplants du Country Strategy Pack */
+    useCertifiedSeeds?: boolean;
 }
 
 export interface PricingProfile {

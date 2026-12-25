@@ -3,6 +3,19 @@ import { TaxRegime, getTaxRegime } from '../data/taxRegimes';
 import { DepreciationService, AssetDepreciation } from './depreciationService';
 import { calculateCompatibility, detectClimate, SoilType, ClimateIndicators } from './cropSoilClimateMatcher';
 import { getCurrencyForCountry, SupportedCurrency } from '../utils/currencyUtils';
+import { customsExemptionService } from './customsExemptionService';
+import {
+  CountryRegulatoryRule,
+  CountryStrategyPack,
+  PriorityCropPolicy,
+  PublicFinancingWindow,
+  SovereignIdentifiersSpec,
+  TerritorialPole,
+  detectTerritorialPole,
+  getCountryPackForCountry,
+  getPrimaryFinancingWindow,
+  getPriorityCropPolicy,
+} from '../packs';
 
 export interface ExecutiveSummary {
   investmentRequired: number;
@@ -146,6 +159,53 @@ export interface CompatibilityAnalysis {
   waterSource: string;
 }
 
+export interface PublicFinancingComparison {
+  programShortBadge: string;
+  institution: string;
+  windowCode: string;
+  windowName: string;
+  isPriorityCrop: boolean;
+  standardScenario: {
+    interestRatePercent: number;
+    ownContributionFcfa: number;
+    loanAmountFcfa: number;
+    annualDebtServiceFcfa: number;
+    totalInterest5YearsFcfa: number;
+    dscr: number;
+  };
+  subsidizedScenario: {
+    interestRatePercent: number;
+    ownContributionFcfa: number;
+    grantSubsidyFcfa: number;
+    loanAmountFcfa: number;
+    guaranteeAmountFcfa: number;
+    guaranteeCoveragePercent: number;
+    customsTaxSavingsFcfa: number;
+    annualDebtServiceFcfa: number;
+    totalInterest5YearsFcfa: number;
+    dscr: number;
+  };
+  interestSavings5YearsFcfa: number;
+  cashflowReliefPerYearFcfa: number;
+  dscrGain: number;
+  partnerFinancialInstitutions: string[];
+  eligibilityChecklist: string[];
+  officialUrl?: string;
+}
+
+export interface CountryPolicyContext {
+  packId: string;
+  countryName: string;
+  programName: string;
+  programShortBadge: string;
+  horizonYear: number;
+  territorialPole?: TerritorialPole | null;
+  priorityCropPolicy?: PriorityCropPolicy | null;
+  applicableRules: CountryRegulatoryRule[];
+  sovereignIdentifiers: SovereignIdentifiersSpec;
+  defaultOfftakers: string[];
+}
+
 export interface BusinessPlan {
   executiveSummary: ExecutiveSummary;
   marketAnalysis: MarketAnalysis;
@@ -153,6 +213,8 @@ export interface BusinessPlan {
   financialStatements: FinancialStatements;
   riskAssessment: RiskAssessment;
   compatibilityAnalysis: CompatibilityAnalysis;
+  publicFinancingComparison?: PublicFinancingComparison;
+  countryPolicyContext?: CountryPolicyContext;
   countryRegime: TaxRegime;
   currency: SupportedCurrency;
   costBreakdown: Array<{ category: string; amount: number; description: string }>;
@@ -228,6 +290,13 @@ export class BusinessPlanService {
     const technicalPlan = this.generateTechnicalPlan(result);
     const riskAssessment = this.generateRiskAssessment(result);
     const compatibilityAnalysis = this.generateCompatibilityAnalysis(result, resolvedCountry);
+    const { publicFinancingComparison, countryPolicyContext } = this.computeCountryPolicyAndFinancing(
+      result,
+      resolvedCountry,
+      _location,
+      financing,
+      financialStatements
+    );
 
     const cropName =
       result.cropName ||
@@ -249,6 +318,8 @@ export class BusinessPlanService {
       financialStatements,
       riskAssessment,
       compatibilityAnalysis,
+      publicFinancingComparison,
+      countryPolicyContext,
       countryRegime: regime,
       currency,
       costBreakdown: result.costBreakdown || [],
@@ -303,6 +374,141 @@ export class BusinessPlanService {
       annualInterestRate: 0.08,
       loanTermYears: 5,
     };
+  }
+
+  /**
+   * Calcule la comparaison entre un crédit bancaire classique et le dispositif public du Country Pack
+   * (ex. FNDA Bénin Guichets 1 & 3 : taux bonifié ~2 %, garantie 50 %, exonération douanière 28 %)
+   * ainsi que le contexte territorial (ATDA/Pôle) et réglementaire applicable.
+   */
+  private static computeCountryPolicyAndFinancing(
+    result: SimResult,
+    countryName: string,
+    location: string | undefined,
+    financing: ReturnType<typeof BusinessPlanService.computeFinancingStructure>,
+    statements: FinancialStatements
+  ): {
+    publicFinancingComparison?: PublicFinancingComparison;
+    countryPolicyContext?: CountryPolicyContext;
+  } {
+    const pack: CountryStrategyPack | null = getCountryPackForCountry(countryName);
+    if (!pack) return {};
+
+    const cropId = result.cropId || result.autoSelectedCrop?.id || '';
+    const priorityCropPolicy = getPriorityCropPolicy(pack, cropId);
+    const primaryWindow: PublicFinancingWindow | null = getPrimaryFinancingWindow(pack);
+    const grantWindow = pack.financingWindows.find((w) => w.mechanism === 'SUBSIDY');
+
+    // Détection Pôle Territorial (depuis soilData GPS ou depuis location texte)
+    let territorialPole: TerritorialPole | null = null;
+    if (result.soilData?.territorialPoleCode) {
+      territorialPole =
+        pack.territorialPoles.find((p) => p.code === result.soilData?.territorialPoleCode) || null;
+    }
+    if (!territorialPole && location) {
+      territorialPole = detectTerritorialPole(pack, undefined, undefined, location);
+    }
+
+    const applicableRules = pack.regulatoryRules.filter(
+      (rule) =>
+        rule.scopeCrops.includes('all') ||
+        (cropId && rule.scopeCrops.some((sc) => sc.toLowerCase() === cropId.toLowerCase()))
+    );
+
+    const countryPolicyContext: CountryPolicyContext = {
+      packId: pack.id,
+      countryName: pack.countryName,
+      programName: pack.programName,
+      programShortBadge: pack.programShortBadge,
+      horizonYear: pack.horizonYear,
+      territorialPole,
+      priorityCropPolicy,
+      applicableRules,
+      sovereignIdentifiers: pack.sovereignIdentifiers,
+      defaultOfftakers: pack.defaultOfftakers,
+    };
+
+    if (!primaryWindow) {
+      return { countryPolicyContext };
+    }
+
+    // Calcul amortissement / service de la dette comparatif sur 5 ans (annuité constante en capital)
+    const years = Math.max(1, primaryWindow.loanTermYears || 5);
+    const avgEbitda =
+      statements.incomeStatement.years.reduce((s, y) => s + y.ebitda, 0) /
+      Math.max(1, statements.incomeStatement.years.length);
+
+    // 1. Scénario Bancaire Classique (taux marché ~12 %, apport 35 %, 0 subvention)
+    const stdRate = primaryWindow.standardMarketRate;
+    const stdOwn = Math.round(financing.totalNeed * Math.max(0.3, financing.ownRatio));
+    const stdLoan = Math.max(0, financing.totalNeed - stdOwn);
+    const stdPrincipalPerYear = stdLoan / years;
+    let stdTotalInterest = 0;
+    for (let i = 0; i < years; i++) {
+      const rem = Math.max(0, stdLoan - stdPrincipalPerYear * i);
+      stdTotalInterest += rem * stdRate;
+    }
+    const stdAnnualDebtService = Math.round(stdPrincipalPerYear + stdTotalInterest / years);
+    const dscrStandard = stdAnnualDebtService > 0 ? Number((avgEbitda / stdAnnualDebtService).toFixed(2)) : 0;
+
+    // 2. Scénario Programme National (ex. FNDA Guichet 3 + Exonération douanière équipements + Guichet 1 si éligible)
+    const equipmentValue = statements.depreciationTable.reduce((s, d) => s + d.purchaseValue, 0);
+    const customsEx = customsExemptionService.calculateExemption(equipmentValue, countryName);
+    const customsTaxSavingsFcfa = customsEx.taxSavingsFcfa;
+
+    // Subvention Guichet 1 estimée uniquement sur la part équipements/plants si filière prioritaire
+    const grantRatio = priorityCropPolicy && grantWindow?.subsidyGrantRatio ? grantWindow.subsidyGrantRatio : 0;
+    const grantSubsidyFcfa = Math.round(equipmentValue * grantRatio);
+
+    const netNeedAfterGrant = Math.max(0, financing.totalNeed - grantSubsidyFcfa);
+    const subOwn = Math.round(netNeedAfterGrant * primaryWindow.recommendedOwnContributionRatio);
+    const subLoan = Math.max(0, netNeedAfterGrant - subOwn);
+    const subRate = primaryWindow.subsidizedInterestRate;
+    const subPrincipalPerYear = subLoan / years;
+    let subTotalInterest = 0;
+    for (let i = 0; i < years; i++) {
+      const rem = Math.max(0, subLoan - subPrincipalPerYear * i);
+      subTotalInterest += rem * subRate;
+    }
+    const subAnnualDebtService = Math.round(subPrincipalPerYear + subTotalInterest / years);
+    const dscrSubsidized = subAnnualDebtService > 0 ? Number((avgEbitda / subAnnualDebtService).toFixed(2)) : 0;
+    const guaranteeAmountFcfa = Math.round(subLoan * primaryWindow.guaranteeCoverageRatio);
+
+    const publicFinancingComparison: PublicFinancingComparison = {
+      programShortBadge: pack.programShortBadge,
+      institution: primaryWindow.institution,
+      windowCode: primaryWindow.windowCode,
+      windowName: primaryWindow.name,
+      isPriorityCrop: Boolean(priorityCropPolicy),
+      standardScenario: {
+        interestRatePercent: Number((stdRate * 100).toFixed(1)),
+        ownContributionFcfa: stdOwn,
+        loanAmountFcfa: stdLoan,
+        annualDebtServiceFcfa: stdAnnualDebtService,
+        totalInterest5YearsFcfa: Math.round(stdTotalInterest),
+        dscr: dscrStandard,
+      },
+      subsidizedScenario: {
+        interestRatePercent: Number((subRate * 100).toFixed(1)),
+        ownContributionFcfa: subOwn,
+        grantSubsidyFcfa,
+        loanAmountFcfa: subLoan,
+        guaranteeAmountFcfa,
+        guaranteeCoveragePercent: Math.round(primaryWindow.guaranteeCoverageRatio * 100),
+        customsTaxSavingsFcfa,
+        annualDebtServiceFcfa: subAnnualDebtService,
+        totalInterest5YearsFcfa: Math.round(subTotalInterest),
+        dscr: dscrSubsidized,
+      },
+      interestSavings5YearsFcfa: Math.max(0, Math.round(stdTotalInterest - subTotalInterest)),
+      cashflowReliefPerYearFcfa: Math.max(0, stdAnnualDebtService - subAnnualDebtService),
+      dscrGain: Number((dscrSubsidized - dscrStandard).toFixed(2)),
+      partnerFinancialInstitutions: primaryWindow.partnerFinancialInstitutions,
+      eligibilityChecklist: primaryWindow.eligibilityChecklist,
+      officialUrl: primaryWindow.officialUrl,
+    };
+
+    return { publicFinancingComparison, countryPolicyContext };
   }
 
   private static computeAssetDepreciations(

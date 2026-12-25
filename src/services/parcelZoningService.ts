@@ -4,8 +4,6 @@
  * Agrorente Africa
  */
 
-import { crops as allCrops, Crop } from '../data/crops';
-
 export type ZoneType = 'vegetables' | 'orchard' | 'cash_crop' | 'livestock_pisciculture' | 'fallow_biomass';
 
 export interface ZoneRecommendation {
@@ -104,37 +102,41 @@ export function generateZoningRecommendations(
     });
   }
 
-  // 2. Zone Verger / Pérenne (Patrimoine & long terme)
+  // 2. Zone Verger / Pérenne + Légumineuses intercalaires (Patrimoine & enrichissement sol)
   const orchArea = Math.round(totalAreaHa * distribution.orchard * 100) / 100;
   if (orchArea > 0) {
-    const crops = soilTexture === 'sableux' ? ['anacarde_benin', 'palmier_huile'] : ['avocat', 'mangue-contre-saison', 'macadamia'];
+    const isLightSoil = soilTexture === 'sableux' || soilTexture === 'latéritique' || soilTexture === 'franco-sableux';
+    const crops = isLightSoil
+      ? ['anacarde_benin', 'mangue-contre-saison', 'niebe', 'arachide']
+      : ['avocat', 'mangue-contre-saison', 'soja', 'pois_angole'];
+    const legumeLabel = isLightSoil ? 'niébé / arachide / pois d’Angole' : 'soja / niébé / pois d’Angole';
     recommendations.push({
       type: 'orchard',
-      label: 'Zone Verger & Agroforesterie',
+      label: 'Zone Verger & Agroforesterie (+ Légumineuses)',
       icon: '🌴',
       areaHa: orchArea,
       cropIds: crops,
-      description: 'Cultures pérennes constituant un patrimoine à long terme (production stable sur 20-30 ans après 3 ans).',
-      synergyBenefit: 'Crée un microclimat ombragé et protecteur pour les élevages (chèvres, moutons) sous-arboricoles.',
+      description: `Cultures pérennes (patrimoine 20–30 ans) intercalées pendant 3 à 5 ans avec des légumineuses (${legumeLabel}) à 1,5 m des troncs.`,
+      synergyBenefit: 'Les légumineuses intercalaires fixent +60 à 120 kg N/ha/an (économie de 30 % d’engrais), couvrent les frais d’entretien dès l’An 1 et créent un microclimat pour l’apiculture ou les petits ruminants.',
       estimatedInvestmentFcfa: Math.round(orchArea * 2500000),
-      estimatedAnnualRevenueFcfa: Math.round(orchArea * 4000000)
+      estimatedAnnualRevenueFcfa: Math.round(orchArea * 4400000)
     });
   }
 
-  // 3. Zone de Rente Principale
+  // 3. Zone de Rente Principale & Guilde des 3 Sœurs
   const cashArea = Math.round(totalAreaHa * distribution.cash_crop * 100) / 100;
   if (cashArea > 0) {
-    const crops = ['mais', 'riz', 'sorgho', 'soja', 'coton'];
+    const crops = ['mais', 'niebe', 'pasteque', 'soja', 'sorgho'];
     recommendations.push({
       type: 'cash_crop',
-      label: 'Zone de Grande Culture / Rente',
-      icon: '🌾',
+      label: 'Zone Grande Culture & Dynamique 3 Sœurs',
+      icon: '🌽',
       areaHa: cashArea,
       cropIds: crops,
-      description: 'Production principale de céréales ou de rente pour les marchés de gros ou la fabrication d\'aliments pour l\'élevage.',
-      synergyBenefit: 'Les sons de maïs/riz et tourteaux de soja servent directement à formuler l\'aliment des poissons et volailles.',
+      description: 'Association agroécologique type 3 Sœurs (Maïs/Sorgho tuteur + Niébé grimpant fixateur d’azote + Pastèque/Courge couvre-sol) ou rotation Soja-Céréales.',
+      synergyBenefit: 'Réduit l’évaporation du sol de 30 %, étouffe les mauvaises herbes naturellement, recharge l’azote et fournit grains/tourteaux pour l’élevage.',
       estimatedInvestmentFcfa: Math.round(cashArea * 800000),
-      estimatedAnnualRevenueFcfa: Math.round(cashArea * 1800000)
+      estimatedAnnualRevenueFcfa: Math.round(cashArea * 2000000)
     });
   }
 

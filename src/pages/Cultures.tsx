@@ -9,6 +9,8 @@ import { crops as localCrops } from '../data/crops';
 import { getCropImageUrl } from '../data/cropImages';
 import { resolveAssetUrl } from '../utils/assetsUrl';
 import { Helmet } from 'react-helmet-async';
+import { useCountryPack } from '../context/CountryPackContext';
+import { getPriorityCropPolicy, sortCropsByPackPriority } from '../packs';
 
 const categories = [
   { id: 'all', label: 'Toutes les filières', icon: '🌍' },
@@ -240,9 +242,11 @@ export const CultureDetailPage = () => {
 
 const Cultures = () => {
   const { data: crops } = useCropsList();
+  const { activePack } = useCountryPack();
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [onlyPriority, setOnlyPriority] = useState(false);
   const [q, setQ] = useState('');
-  const [tri, setTri] = useState<'alpha' | 'cycle_asc' | 'cycle_desc'>('alpha');
+  const [tri, setTri] = useState<'priority' | 'alpha' | 'cycle_asc' | 'cycle_desc'>('priority');
   const navigate = useNavigate();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [showSearchFab, setShowSearchFab] = useState(false);
@@ -264,11 +268,19 @@ const Cultures = () => {
         stripAccents(c.summary || c.description || '').includes(needle)
     );
 
+    if (onlyPriority && activePack) {
+      arr = arr.filter((crop) => Boolean(getPriorityCropPolicy(activePack, crop.id)));
+    }
+
     if (selectedCategory !== 'all') {
       arr = arr.filter((crop) => getCropCategory(crop) === selectedCategory);
     }
 
     switch (tri) {
+      case 'priority':
+        return activePack
+          ? sortCropsByPackPriority(arr, activePack)
+          : [...arr].sort((a, b) => (a.name || a.id || '').localeCompare(b.name || b.id || '', 'fr'));
       case 'cycle_asc':
         return [...arr].sort((a, b) => parseCycleDays(a) - parseCycleDays(b));
       case 'cycle_desc':
@@ -276,7 +288,7 @@ const Cultures = () => {
       default:
         return [...arr].sort((a, b) => (a.name || a.id || '').localeCompare(b.name || b.id || '', 'fr'));
     }
-  }, [crops, q, tri, selectedCategory]);
+  }, [crops, q, tri, selectedCategory, onlyPriority, activePack]);
 
   return (
     <div className="space-y-10 pb-20">
@@ -329,9 +341,14 @@ const Cultures = () => {
           <select
             aria-label="Trier les filières"
             value={tri}
-            onChange={(e) => setTri(e.target.value as 'alpha' | 'cycle_asc' | 'cycle_desc')}
-            className="input-field md:w-64 font-bold text-slate-700 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
+            onChange={(e) => setTri(e.target.value as 'priority' | 'alpha' | 'cycle_asc' | 'cycle_desc')}
+            className="input-field md:w-72 font-bold text-slate-700 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
           >
+            {activePack && (
+              <option value="priority">
+                Trier par : Priorités {activePack.programShortBadge}
+              </option>
+            )}
             <option value="alpha">Trier par : Alphabétique (A → Z)</option>
             <option value="cycle_asc">Cycle : Court → Long</option>
             <option value="cycle_desc">Cycle : Long → Court</option>
@@ -339,6 +356,22 @@ const Cultures = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {activePack && (
+            <button
+              type="button"
+              onClick={() => setOnlyPriority((v) => !v)}
+              className={`px-4 py-2.5 rounded-xl font-black text-sm transition-all flex items-center gap-2 border ${
+                onlyPriority
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-lg shadow-amber-200 dark:shadow-none'
+                  : 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
+              }`}
+            >
+              <span>{activePack.flagEmoji}</span>
+              <span>
+                Filières Prioritaires {activePack.programShortBadge} ({activePack.priorityCrops.length})
+              </span>
+            </button>
+          )}
           {categories.map((category) => (
             <button
               key={category.id}
@@ -376,6 +409,7 @@ const Cultures = () => {
           {filteredCrops.map((crop) => {
             const catBadge = getCategoryBadgeLabel(crop);
             const cropBadges = getCropBadges(crop);
+            const priorityPolicy = activePack ? getPriorityCropPolicy(activePack, crop.id) : null;
             const imgSrc = resolveAssetUrl(crop.image_url || crop.image || getCropImageUrl(crop.id));
 
             return (
@@ -389,7 +423,11 @@ const Cultures = () => {
                     navigate(pathCrop(crop.id));
                   }
                 }}
-                className="premium-card group overflow-hidden cursor-pointer flex flex-col h-full hover:-translate-y-1 transition-transform dark:bg-slate-900 dark:border-slate-800"
+                className={`premium-card group overflow-hidden cursor-pointer flex flex-col h-full hover:-translate-y-1 transition-transform dark:bg-slate-900 ${
+                  priorityPolicy
+                    ? 'ring-2 ring-emerald-500/40 dark:border-emerald-700/70'
+                    : 'dark:border-slate-800'
+                }`}
                 onClick={() => navigate(pathCrop(crop.id))}
               >
                 <div className="relative h-48 overflow-hidden bg-slate-100 dark:bg-slate-800">
@@ -404,6 +442,13 @@ const Cultures = () => {
                     }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
+                  {priorityPolicy && activePack && (
+                    <div className="absolute top-3 left-3 z-10">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[10px] font-black uppercase tracking-wider shadow-md backdrop-blur-sm">
+                        {activePack.flagEmoji} {priorityPolicy.badgeLabel}
+                      </span>
+                    </div>
+                  )}
                   <div className="absolute top-3 right-3">
                     <button
                       type="button"
@@ -448,9 +493,15 @@ const Cultures = () => {
                     </span>
                   </div>
 
-                  <p className="text-slate-600 dark:text-slate-400 text-sm line-clamp-2 leading-relaxed mb-5">
+                  <p className="text-slate-600 dark:text-slate-400 text-sm line-clamp-2 leading-relaxed mb-3">
                     {crop.summary || crop.description}
                   </p>
+
+                  {priorityPolicy && (
+                    <div className="mb-4 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 line-clamp-2">
+                      {priorityPolicy.nationalTarget || priorityPolicy.subsidyHighlight}
+                    </div>
+                  )}
 
                   <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                     <div className="min-w-0">

@@ -1949,9 +1949,9 @@ export const crops = [
     ],
     secondaryProducts: [
       {
-        name: "Pomme de Cajou",
-        description: "Faux-fruit très riche en Vitamine C. Transformable en jus, alcool, ou séché. Souvent gaspillé (90%).",
-        markets: ["Marché local (jus frais)", "Unités de transformation"]
+        name: "Pomme de Cajou (Jus & Eau-de-vie type Feni)",
+        description: "Faux-fruit sucré (90% du poids du fruit, souvent gaspillé). Valorisé en Inde (Goa) en eau-de-vie Feni (IG) et au Brésil en Cajuína/Aguardente.",
+        markets: ["Distilleries artisanales (eau-de-vie)", "Jus frais / Cajuína", "Confitures & séchage"]
       },
       {
         name: "Coque (CNSL)",

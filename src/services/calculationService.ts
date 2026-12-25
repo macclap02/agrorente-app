@@ -5,6 +5,7 @@ import { agroServices } from './agroServices';
 import { employmentModelService } from './employmentModelService';
 import { getFinancialSpecs } from '../data/crops_financial_data';
 import { calculateSecondaryRevenue } from '../data/secondary_products';
+import { getCountryPackForCountry, getPriorityCropPolicy } from '../packs';
 import {
   SimulationEngineV3,
   ClimateData,
@@ -420,6 +421,27 @@ export async function simulateProfitability(params: SimParams): Promise<SimResul
   equipmentCostPerHa *= countryFactor;
   laborCostPerHa *= countryFactor;
 
+  // --- INTENSIFICATION SEMENCES CERTIFIÉES / VITROPLANTS (COUNTRY PACK) ---
+  const activeCountryPack = getCountryPackForCountry(country);
+  const priorityPolicy = getPriorityCropPolicy(activeCountryPack, cropId);
+  if (params.useCertifiedSeeds) {
+    const seedYieldMult = priorityPolicy?.certifiedSeedYieldMultiplier ?? 1.32;
+    const seedCostBonus = priorityPolicy?.certifiedSeedCostBonusRatio ?? 0.14;
+    yieldKgPerHa *= seedYieldMult;
+    baseCostPerHa *= 1 + seedCostBonus;
+    notes.push(
+      `Mode Intensification activé (${priorityPolicy?.certifiedSeedLabel || 'Semences certifiées haut rendement'}) : rendement +${Math.round((seedYieldMult - 1) * 100)} %, surcoût intrants +${Math.round(seedCostBonus * 100)} %.`
+    );
+  }
+  if (priorityPolicy) {
+    notes.push(
+      `Filière prioritaire ${activeCountryPack?.programShortBadge} : ${priorityPolicy.subsidyHighlight}.`
+    );
+    if (priorityPolicy.requiresLocalProcessing) {
+      notes.push(`Règle marché : ${priorityPolicy.marketRuleNote}`);
+    }
+  }
+
   // Infrastructures
   let infraCosts = 0;
   const infraDetails: SimCostItem[] = [];
@@ -507,9 +529,14 @@ export async function simulateProfitability(params: SimParams): Promise<SimResul
   let lossFactor = params.hasColdStorage ? 0.05 : 0.14;
 
   if (specs) {
-    if (yieldKgPerHa > specs.maxYieldPerHa * 1000) {
-      yieldKgPerHa = specs.maxYieldPerHa * 1000;
-      notes.push(`Rendement plafonné à la limite biologique observée (${specs.maxYieldPerHa} t/ha).`);
+    const bioMaxKgHa = params.useCertifiedSeeds
+      ? specs.maxYieldPerHa * 1000 * 1.15
+      : specs.maxYieldPerHa * 1000;
+    if (yieldKgPerHa > bioMaxKgHa) {
+      yieldKgPerHa = bioMaxKgHa;
+      notes.push(
+        `Rendement plafonné à la limite biologique observée (${(bioMaxKgHa / 1000).toFixed(1)} t/ha${params.useCertifiedSeeds ? ' avec semences certifiées/vitroplants' : ''}).`
+      );
     }
     cyclesPerYear = specs.cyclesPerYear;
     lossFactor = params.hasColdStorage ? Math.max(0.04, specs.harvestLossFactor * 0.35) : specs.harvestLossFactor;

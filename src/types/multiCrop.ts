@@ -1,5 +1,7 @@
 import type { MarketOutlet, MarketSignal } from '../services/marketIntelligenceService';
 import type { SimResult } from '../types/simulator';
+import type { SelectedCropsAgroecologyReport } from '../services/agroecologyService';
+import type { CoproductOption } from '../services/coproductsService';
 
 export type ExploitationMode = 'mono' | 'multi_custom' | 'multi_recommended';
 
@@ -116,4 +118,10 @@ export interface ConsolidatedAuditResult {
   monthlyCashflow: MonthlyCashflowPoint[];
   isLiveMarketData: boolean;
   marketUpdatedAt: string;
+  agroecologyReport?: SelectedCropsAgroecologyReport;
+  distillationOpportunities?: Array<{
+    cropId: string;
+    cropName: string;
+    option: CoproductOption;
+  }>;
 }

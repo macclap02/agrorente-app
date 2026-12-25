@@ -24,7 +24,9 @@ import {
   Trash2,
   Unlock,
   User as UserIcon,
+  Users,
 } from 'lucide-react';
+import { CooperativeAggregationTab } from '../components/workspace/CooperativeAggregationTab';
 import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../hooks/useFavorites';
 import { crops as allCrops } from '../data/crops';
@@ -62,7 +64,7 @@ import type {
   SavedProjection,
 } from '../types/workspace';
 
-type WorkspaceTab = 'parcels' | 'vault' | 'account';
+type WorkspaceTab = 'parcels' | 'cooperative' | 'vault' | 'account';
 
 interface MyWorkspaceProps {
   initialTab?: WorkspaceTab;
@@ -448,6 +450,18 @@ const MyWorkspace: React.FC<MyWorkspaceProps> = ({ initialTab = 'parcels' }) => 
 
         <button
           type="button"
+          onClick={() => setTab('cooperative')}
+          className={`whitespace-nowrap px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider inline-flex items-center gap-2 border transition-all ${
+            tab === 'cooperative'
+              ? 'bg-emerald-600 border-emerald-600 text-white shadow-md'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <Users className="h-4 w-4" /> Coopérative & AgroScore
+        </button>
+
+        <button
+          type="button"
           onClick={() => setTab('vault')}
           className={`whitespace-nowrap px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider inline-flex items-center gap-2 border transition-all ${
             tab === 'vault'
@@ -471,6 +485,9 @@ const MyWorkspace: React.FC<MyWorkspaceProps> = ({ initialTab = 'parcels' }) => 
           <UserIcon className="h-4 w-4" /> Favoris & Compte
         </button>
       </div>
+
+      {/* ONGLET 1B : COOPÉRATIVE, AGRÉGATION & AGROSCORE */}
+      {tab === 'cooperative' && <CooperativeAggregationTab userId={userId} />}
 
       {/* ONGLET 1 : MES PARCELLES & PROJETS */}
       {tab === 'parcels' && (
@@ -812,16 +829,16 @@ const MyWorkspace: React.FC<MyWorkspaceProps> = ({ initialTab = 'parcels' }) => 
                         </h4>
                         <div className="flex flex-wrap gap-2">
                           <Link
-                            to={`/simulator?mode=multicrop&land_id=${encodeURIComponent(parcel.id)}`}
-                            className="text-xs font-black text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 hover:bg-teal-100"
+                            to={`/parcellage?land_id=${encodeURIComponent(parcel.id)}&area=${encodeURIComponent(String(parcel.areaHa))}&country=${encodeURIComponent(parcel.country)}&soil=${encodeURIComponent(parcel.soilType)}&water=${encodeURIComponent(parcel.waterAccess)}`}
+                            className="text-xs font-black text-white bg-teal-600 hover:bg-teal-500 px-3.5 py-1.5 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition-colors"
                           >
-                            <Layers className="h-3.5 w-3.5" /> + Projection multi-cultures
+                            <Layers className="h-3.5 w-3.5" /> Parceller ce terrain (Lots & 3 Sœurs)
                           </Link>
                           <Link
                             to={`/simulator?mode=premium&land_id=${encodeURIComponent(parcel.id)}`}
                             className="text-xs font-black text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 hover:bg-emerald-100"
                           >
-                            <Calculator className="h-3.5 w-3.5" /> + Simulation monoculture
+                            <Calculator className="h-3.5 w-3.5" /> + Audit monoculture
                           </Link>
                         </div>
                       </div>

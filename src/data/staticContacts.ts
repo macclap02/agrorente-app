@@ -1,6 +1,7 @@
 import type { Organization } from '../types/directory';
+import { getAllPackDirectoryContacts } from '../packs';
 
-export const staticContacts: Partial<Organization>[] = [
+const baseStaticContacts: Partial<Organization>[] = [
   {
     id: 'static-fao-raf',
     name: 'FAO - Bureau Régional pour l\'Afrique',
@@ -112,4 +113,9 @@ export const staticContacts: Partial<Organization>[] = [
     is_certified: true,
     is_premium: true,
   }
+];
+
+export const staticContacts: Partial<Organization>[] = [
+  ...getAllPackDirectoryContacts(),
+  ...baseStaticContacts,
 ];

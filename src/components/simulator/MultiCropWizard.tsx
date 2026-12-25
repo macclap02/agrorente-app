@@ -19,6 +19,7 @@ import {
   Sprout,
   Trash2,
   TrendingUp,
+  XCircle,
 } from 'lucide-react';
 import {
   Bar,
@@ -41,6 +42,15 @@ import {
   isShortCycleCrop,
 } from '../../services/portfolioRecommenderService';
 import { runConsolidatedMultiCropAudit } from '../../services/multiCropAuditService';
+import {
+  analyzeSelectedCropsInteractions,
+  buildAgroforestryLegumePreset,
+  buildThreeSistersPreset,
+  getThreeSistersRolesForCrop,
+  getTreeLegumeIntercropPlan,
+  THREE_SISTERS_ROLE_META,
+} from '../../services/agroecologyService';
+import type { SoilType } from '../../services/cropSoilClimateMatcher';
 import type {
   ConsolidatedAuditResult,
   OrientationAnswers,
@@ -59,6 +69,12 @@ import type { LandParcel } from '../../types/workspace';
 
 interface MultiCropWizardProps {
   initialLandId?: string;
+  initialCropId?: string;
+  initialAreaHa?: number;
+  initialCountry?: string;
+  initialSoilTexture?: SoilType;
+  initialWaterSource?: WaterAccessType;
+  initialPreset?: '3sisters' | 'agroforestry';
   onSwitchToMono: () => void;
 }
 
@@ -78,20 +94,32 @@ const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Se
 const fmtFcfa = (v: number) =>
   new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(v)) + ' FCFA';
 
-const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwitchToMono }) => {
+const MultiCropWizard: React.FC<MultiCropWizardProps> = ({
+  initialLandId,
+  initialCropId,
+  initialAreaHa,
+  initialCountry,
+  initialSoilTexture,
+  initialWaterSource,
+  initialPreset,
+  onSwitchToMono,
+}) => {
   const { user } = useAuth();
-  const [phase, setPhase] = useState<WizardPhase>('orientation');
+  const [soilTexture, setSoilTexture] = useState<SoilType>(initialSoilTexture || 'limoneux');
+  const [phase, setPhase] = useState<WizardPhase>(() =>
+    initialPreset || initialCropId ? 'editor' : 'orientation'
+  );
   const [loading, setLoading] = useState(false);
   const [userParcels, setUserParcels] = useState<LandParcel[]>([]);
   const [targetParcelId, setTargetParcelId] = useState<string>(initialLandId || '');
   const [savedToWorkspace, setSavedToWorkspace] = useState(false);
 
   const [answers, setAnswers] = useState<OrientationAnswers>({
-    mode: 'multi_recommended',
-    country: 'Bénin',
-    totalAreaHa: 3,
+    mode: initialPreset || initialCropId ? 'multi_custom' : 'multi_recommended',
+    country: initialCountry || 'Bénin',
+    totalAreaHa: initialAreaHa && initialAreaHa > 0 ? initialAreaHa : 3,
     budgetFcfa: 3500000,
-    waterSource: 'borehole',
+    waterSource: initialWaterSource || 'borehole',
     objective: 'stable_income',
     horizon: '6_to_18m',
     outlet: 'urban',
@@ -102,35 +130,95 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
   });
 
   const [portfolios, setPortfolios] = useState<RecommendedPortfolio[]>([]);
-  const [compartments, setCompartments] = useState<ParcelCompartment[]>([
-    {
-      id: 'lot-1',
-      label: 'Lot 1 — Maraîchage contre-saison',
-      kind: 'crop',
-      areaHa: 0.75,
-      cropId: 'tomate-contre-saison',
-      waterAccess: 'borehole',
-      startMonth: 2,
-    },
-    {
-      id: 'lot-2',
-      label: 'Lot 2 — Légumineuse / Rente',
-      kind: 'crop',
-      areaHa: 1.25,
-      cropId: 'soja',
-      waterAccess: 'rain',
-      startMonth: 5,
-    },
-    {
-      id: 'lot-3',
-      label: 'Lot 3 — Culture principale',
-      kind: 'crop',
-      areaHa: 1,
-      cropId: 'mais',
-      waterAccess: 'rain',
-      startMonth: 4,
-    },
-  ]);
+  const [compartments, setCompartments] = useState<ParcelCompartment[]>(() => {
+    const area = initialAreaHa && initialAreaHa > 0 ? initialAreaHa : 3;
+    const water: WaterAccessType = initialWaterSource || 'borehole';
+    const soil: SoilType = initialSoilTexture || 'limoneux';
+
+    if (initialPreset === '3sisters') {
+      return buildThreeSistersPreset(area, water, water === 'rain' && soil === 'sableux');
+    }
+    if (initialPreset === 'agroforestry') {
+      return buildAgroforestryLegumePreset(area, water, soil, initialCropId);
+    }
+    if (initialCropId) {
+      const primaryCrop = allCrops.find((c) => c.id === initialCropId);
+      if (primaryCrop && isPerennialCrop(primaryCrop.id)) {
+        return buildAgroforestryLegumePreset(area, water, soil, primaryCrop.id);
+      }
+      if (primaryCrop && getThreeSistersRolesForCrop(primaryCrop.id).length > 0) {
+        return buildThreeSistersPreset(area, water, primaryCrop.id === 'sorgho' || primaryCrop.id === 'mil');
+      }
+      if (primaryCrop && primaryCrop.category !== 'livestock' && primaryCrop.category !== 'pisciculture') {
+        const round2 = (v: number) => Math.max(0.1, Math.round(v * 100) / 100);
+        const lot1 = round2(area * 0.45);
+        const lot2 = round2(area * 0.35);
+        const lot3 = round2(Math.max(0.1, area - lot1 - lot2));
+        return [
+          {
+            id: 'lot-1',
+            label: `Lot 1 — ${primaryCrop.name} (Culture choisie)`,
+            kind: 'crop',
+            areaHa: lot1,
+            cropId: primaryCrop.id,
+            waterAccess: water,
+            startMonth: 2,
+          },
+          {
+            id: 'lot-2',
+            label: 'Lot 2 — Niébé (Fixateur d’azote)',
+            kind: 'crop',
+            areaHa: lot2,
+            cropId: 'niebe',
+            waterAccess: water,
+            startMonth: 5,
+          },
+          {
+            id: 'lot-3',
+            label: 'Lot 3 — Maïs (Céréale / Brise-vent)',
+            kind: 'crop',
+            areaHa: lot3,
+            cropId: 'mais',
+            waterAccess: water,
+            startMonth: 4,
+          },
+        ];
+      }
+    }
+
+    return [
+      {
+        id: 'lot-1',
+        label: 'Lot 1 — Verger Anacarde + Soja intercalaire',
+        kind: 'crop',
+        areaHa: 1.5,
+        cropId: 'anacarde_benin',
+        waterAccess: 'rain',
+        startMonth: 5,
+        intercropId: 'soja',
+      },
+      {
+        id: 'lot-2',
+        label: 'Lot 2 — Maraîchage Tomate (Trésorerie)',
+        kind: 'crop',
+        areaHa: 0.5,
+        cropId: 'tomate-contre-saison',
+        waterAccess: 'borehole',
+        startMonth: 2,
+        successionCropId: 'oignon-contre-saison',
+      },
+      {
+        id: 'lot-3',
+        label: 'Lot 3 — Maïs + Niébé (Vivrier & azote)',
+        kind: 'crop',
+        areaHa: 1,
+        cropId: 'mais',
+        waterAccess: 'rain',
+        startMonth: 4,
+        successionCropId: 'niebe',
+      },
+    ];
+  });
 
   const [audit, setAudit] = useState<ConsolidatedAuditResult | null>(null);
   const [activeTab, setActiveTab] = useState<'global' | string>('global');
@@ -183,10 +271,51 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
   );
   const areaDiff = Math.round((answers.totalAreaHa - allocatedArea) * 100) / 100;
 
+  // Analyse agroécologique temps réel sur l'ensemble des cultures retenues (lots + intercalaires)
+  const liveAgroecology = useMemo(() => {
+    const ids = compartments.flatMap((c) => [c.cropId, c.intercropId].filter(Boolean) as string[]);
+    return analyzeSelectedCropsInteractions(ids, soilTexture);
+  }, [compartments, soilTexture]);
+
+  const handleApplyThreeSistersPreset = () => {
+    const preset = buildThreeSistersPreset(
+      answers.totalAreaHa,
+      answers.waterSource,
+      answers.waterSource === 'rain' && soilTexture === 'sableux'
+    );
+    setCompartments(preset);
+    setPhase('editor');
+  };
+
+  const handleApplyAgroforestryPreset = () => {
+    const preset = buildAgroforestryLegumePreset(answers.totalAreaHa, answers.waterSource, soilTexture, initialCropId);
+    setCompartments(preset);
+    setPhase('editor');
+  };
+
+  const addSpecificCropLot = (cropIdToAdd: string, labelSuffix?: string) => {
+    const cropObj = allCrops.find((c) => c.id === cropIdToAdd);
+    if (!cropObj) return;
+    const idx = compartments.length + 1;
+    const remaining = Math.max(0.25, Math.round((answers.totalAreaHa - allocatedArea) * 100) / 100);
+    setCompartments((prev) => [
+      ...prev,
+      {
+        id: `lot-${Date.now()}-${cropIdToAdd}`,
+        label: `Lot ${idx} — ${cropObj.name}${labelSuffix ? ` (${labelSuffix})` : ''}`,
+        kind: cropObj.category === 'pisciculture' ? 'pisciculture' : cropObj.category === 'livestock' ? 'livestock' : 'crop',
+        areaHa: remaining,
+        cropId: cropObj.id,
+        waterAccess: answers.waterSource,
+        startMonth: 4,
+      },
+    ]);
+  };
+
   const handleGeneratePortfolios = async () => {
     setLoading(true);
     try {
-      const res = await generateMarketPortfolios(answers, 'limoneux');
+      const res = await generateMarketPortfolios(answers, soilTexture);
       setPortfolios(res);
       setPhase('portfolios');
     } finally {
@@ -207,6 +336,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
         country: answers.country,
         totalAreaHa: Math.max(allocatedArea, answers.totalAreaHa),
         compartments,
+        soilTexture,
       });
       setAudit(res);
       setActiveTab('global');
@@ -324,7 +454,40 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
 
       {/* ÉTAPE 0 : ORIENTATION */}
       {phase === 'orientation' && (
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="space-y-6">
+          {/* Raccourcis modèles agroécologiques 1 clic */}
+          <div className="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 text-white rounded-3xl p-6 border border-emerald-700/50 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1 max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-300">
+                <Sparkles className="h-3.5 w-3.5" /> Modèles Agroécologiques prêts à parceller
+              </span>
+              <h3 className="text-xl font-black text-white">
+                Démarrez en 1 clic sur un parcellage synergique éprouvé
+              </h3>
+              <p className="text-xs text-emerald-100/80">
+                Intercalez vos arbres avec des légumineuses (soja, niébé, pois d’Angole) pour fixer l’azote ou appliquez
+                la dynamique des 3 Sœurs (Maïs + Niébé grimpant + Pastèque/Courge).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleApplyAgroforestryPreset}
+                className="px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider transition-all"
+              >
+                🌳🌱 Verger + Légumineuses
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyThreeSistersPreset}
+                className="px-4 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider transition-all"
+              >
+                🌽🫘🎃 Modèle 3 Sœurs
+              </button>
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6">
           <button
             type="button"
             onClick={onSwitchToMono}
@@ -392,6 +555,7 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
               Démarrer le questionnaire <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </span>
           </button>
+        </div>
         </div>
       )}
 
@@ -673,9 +837,36 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
       {/* ÉDITEUR DE COMPARTIMENTS (PARCOURS B & AJUSTEMENT PARCOURS C) */}
       {phase === 'editor' && (
         <div className="space-y-6">
-          {/* Paramètres globaux + barre de surface */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 space-y-5">
-            <div className="grid sm:grid-cols-3 gap-4">
+          {/* Paramètres globaux + Sol + Modèles rapides + Plan visuel */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 space-y-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  Studio de Parcellage & Agroécologie
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Ajustez vos lots : le détecteur vérifie en direct les plantes compagnes, concurrentes, l’azote fixé et les 3 Sœurs.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleApplyAgroforestryPreset}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-black transition-colors"
+                >
+                  🌳🌱 Modèle Arbres + Légumineuses
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyThreeSistersPreset}
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-black transition-colors"
+                >
+                  🌽🫘🎃 Modèle 3 Sœurs
+                </button>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block text-xs font-black uppercase text-slate-500 mb-1.5">Pays</label>
                 <select
@@ -703,6 +894,20 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
                   className="input-field !py-2.5 text-sm"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-500 mb-1.5">Texture du sol</label>
+                <select
+                  value={soilTexture}
+                  onChange={(e) => setSoilTexture(e.target.value as SoilType)}
+                  className="input-field !py-2.5 text-sm"
+                >
+                  <option value="limoneux">Limoneux (équilibré)</option>
+                  <option value="franco-sableux">Franco-sableux</option>
+                  <option value="sableux">Sableux (léger)</option>
+                  <option value="latéritique">Latéritique / Ferrugineux</option>
+                  <option value="argileux">Argileux (lourd)</option>
+                </select>
+              </div>
               <div className="flex flex-col justify-end">
                 <div
                   className={`px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-between ${
@@ -725,28 +930,226 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
               </div>
             </div>
 
-            {/* Barre visuelle des lots */}
-            <div className="h-4 w-full rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 flex">
-              {compartments.map((lot, idx) => {
-                const denom = Math.max(answers.totalAreaHa, allocatedArea, 0.1);
-                const pct = Math.max(3, (lot.areaHa / denom) * 100);
-                return (
-                  <div
-                    key={lot.id}
-                    style={{ width: `${pct}%` }}
-                    title={`${lot.label} (${lot.areaHa} ha)`}
-                    className={`${LOT_COLORS[idx % LOT_COLORS.length]} h-full transition-all border-r border-white/40`}
-                  />
-                );
-              })}
+            {/* Plan de Parcellage Visuel 2D proportionnel */}
+            <div className="space-y-2">
+              <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                Plan visuel de découpage ({compartments.length} lots · {allocatedArea} ha)
+              </p>
+              <div className="grid grid-cols-12 gap-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+                {compartments.map((lot, idx) => {
+                  const denom = Math.max(answers.totalAreaHa, allocatedArea, 0.1);
+                  const cols = Math.max(2, Math.min(12, Math.round((lot.areaHa / denom) * 12)));
+                  const cropObj = allCrops.find((c) => c.id === lot.cropId);
+                  const interObj = lot.intercropId ? allCrops.find((c) => c.id === lot.intercropId) : null;
+                  const sisterRoles = getThreeSistersRolesForCrop(lot.cropId);
+                  return (
+                    <div
+                      key={lot.id}
+                      style={{ gridColumn: `span ${cols} / span ${cols}` }}
+                      className={`${LOT_COLORS[idx % LOT_COLORS.length]} text-white rounded-xl p-3 flex flex-col justify-between min-h-[76px] shadow-sm`}
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <span className="text-xs font-black leading-tight line-clamp-1">
+                          {cropObj?.name || lot.cropId}
+                        </span>
+                        <span className="text-[10px] font-black bg-black/20 px-1.5 py-0.5 rounded-md shrink-0">
+                          {lot.areaHa} ha
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {interObj && (
+                          <span className="text-[10px] font-bold bg-white/20 px-1.5 py-0.5 rounded-md">
+                            🌱 +{interObj.name}
+                          </span>
+                        )}
+                        {sisterRoles.length > 0 && (
+                          <span className="text-[10px] font-bold bg-black/25 px-1.5 py-0.5 rounded-md">
+                            {sisterRoles[0].roleIcon} 3 Sœurs
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* ANALYSEUR AGROÉCOLOGIQUE TEMPS RÉEL (COMPAGNES / CONCURRENTES / 3 SŒURS) */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border-2 border-emerald-200/80 dark:border-emerald-900/60 space-y-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+                  Intelligence Agroécologique en direct
+                </p>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  Compagnes, Concurrentes, Enrichissement Azoté & 3 Sœurs
+                </h3>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-black text-emerald-800 dark:text-emerald-300">
+                  Score Agroécologie : {liveAgroecology.agroecologyScore}/100
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-xs font-black text-teal-800 dark:text-teal-300">
+                  Azote fixé : +{liveAgroecology.estimatedNitrogenKgHa} kg N/ha
+                </span>
+              </div>
+            </div>
+
+            {/* Alertes Conflits / Plantes Concurrentes */}
+            {liveAgroecology.activeConflicts.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
+                  <XCircle className="h-4 w-4" /> Plantes concurrentes détectées dans votre parcellage ({liveAgroecology.activeConflicts.length})
+                </p>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {liveAgroecology.activeConflicts.map((conf, i) => (
+                    <div
+                      key={i}
+                      className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-rose-900 dark:text-rose-200">
+                          {conf.cropAName} × {conf.cropBName}
+                        </span>
+                        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${conf.severity === 'high' ? 'bg-rose-600 text-white' : 'bg-amber-200 text-amber-950'}`}>
+                          {conf.severity === 'high' ? 'Conflit fort' : 'Concurrence'}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 dark:text-slate-300">{conf.reason}</p>
+                      <p className="text-rose-800 dark:text-rose-300 font-semibold">→ Parade : {conf.mitigation}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Synergies actives & Plantes compagnes à ajouter */}
+            <div className="grid lg:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 space-y-2.5">
+                <p className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4" /> Plantes Compagnes actives ({liveAgroecology.activeSynergies.length})
+                </p>
+                {liveAgroecology.activeSynergies.length === 0 ? (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Aucune paire compagne active pour l’instant. Ajoutez une légumineuse (soja/niébé) ou cliquez sur une plante compagne suggérée à droite.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                    {liveAgroecology.activeSynergies.slice(0, 4).map((syn, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="text-emerald-600 dark:text-emerald-400 font-black">✓</span>
+                        <span>
+                          <strong>{syn.cropAName} + {syn.cropBName} :</strong> {syn.reason}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <p className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  💡 Plantes Compagnes recommandées pour vos lots
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {liveAgroecology.suggestedCompanionsToAdd.map((cand) => (
+                    <button
+                      key={cand.cropId}
+                      type="button"
+                      onClick={() => addSpecificCropLot(cand.cropId, 'Compagne')}
+                      title={cand.primaryReason}
+                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>{cand.cropName}</span>
+                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                        (aide {cand.helpsCrops[0]})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Jauge Dynamique des 3 Sœurs */}
+            <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-black uppercase tracking-wider text-amber-950 dark:text-amber-200">
+                  🌽🫘🎃 Dynamique des 3 Sœurs : {liveAgroecology.threeSisters.scoreOutOf3} / 3 strates présentes
+                </p>
+                {liveAgroecology.threeSisters.isComplete ? (
+                  <span className="px-3 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">
+                    ✓ Guilde 3 Sœurs complète !
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleApplyThreeSistersPreset}
+                    className="text-xs font-black text-amber-900 dark:text-amber-300 underline"
+                  >
+                    Appliquer le trio complet Maïs + Niébé + Pastèque/Courge
+                  </button>
+                )}
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+                {(['tutor', 'climber_nitrogen', 'ground_cover'] as const).map((roleKey) => {
+                  const meta = THREE_SISTERS_ROLE_META[roleKey];
+                  const matched = liveAgroecology.threeSisters.matchedByRole[roleKey];
+                  const missingRec = liveAgroecology.threeSisters.recommendedAdditions.find((r) => r.role === roleKey);
+                  return (
+                    <div
+                      key={roleKey}
+                      className={`p-3 rounded-xl border ${
+                        matched.length > 0
+                          ? 'bg-white dark:bg-slate-900 border-emerald-400 dark:border-emerald-700'
+                          : 'bg-white/60 dark:bg-slate-900/50 border-dashed border-amber-300 dark:border-amber-700'
+                      }`}
+                    >
+                      <p className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <span>{meta.icon}</span>
+                        <span>{meta.label.split('—')[1]?.trim() || meta.label}</span>
+                      </p>
+                      {matched.length > 0 ? (
+                        <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-1">
+                          ✓ {matched.map((m) => m.cropName).join(', ')}
+                        </p>
+                      ) : (
+                        <div className="mt-1.5 space-y-1">
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            Manquant · réf. {meta.traditionalReference.split('—')[0]}
+                          </p>
+                          {missingRec?.suggestedCrops[0] && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                addSpecificCropLot(
+                                  missingRec.suggestedCrops[0].cropId,
+                                  meta.label.split('—')[0].trim()
+                                )
+                              }
+                              className="text-[11px] font-black text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1"
+                            >
+                              <Plus className="h-3 w-3" /> Ajouter {missingRec.suggestedCrops[0].cropName}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
           {/* Liste des lots */}
           <div className="space-y-4">
             {compartments.map((lot, idx) => {
-              const intercropOptions = getSuggestedIntercrops(lot.cropId);
+              const intercropOptions = getSuggestedIntercrops(lot.cropId, soilTexture);
               const rotationOptions = getSuggestedRotations(lot.cropId);
+              const treePlan = lot.kind === 'crop' ? getTreeLegumeIntercropPlan(lot.cropId, soilTexture) : null;
+              const selectedLegumeDetail = treePlan?.legumeOptions.find((l) => l.cropId === lot.intercropId);
               return (
                 <div
                   key={lot.id}
@@ -876,46 +1279,75 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
                     </div>
                   </div>
 
-                  {/* Options 1 clic : Intercalaire sous pérenne OU Rotation sur cycle court */}
+                  {/* Options 1 clic : Intercalaire Arbre+Légumineuse OU Rotation sur cycle court */}
                   {lot.kind === 'crop' && (intercropOptions.length > 0 || rotationOptions.length > 0) && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3 text-xs">
-                      {intercropOptions.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                            🌱 Intercalaire An 1–3 (comble le trou de trésorerie) :
-                          </span>
-                          <select
-                            value={lot.intercropId || ''}
-                            onChange={(e) => updateLot(lot.id, { intercropId: e.target.value || undefined })}
-                            className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 font-bold text-xs dark:text-white"
-                          >
-                            <option value="">Aucune</option>
-                            {intercropOptions.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-3">
+                        {intercropOptions.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                              🌳🌱 Intercaler légumineuse (enrichissement sol{treePlan ? ` · ${treePlan.intercropWindowYears}` : ''}) :
+                            </span>
+                            <select
+                              value={lot.intercropId || ''}
+                              onChange={(e) => updateLot(lot.id, { intercropId: e.target.value || undefined })}
+                              className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 font-bold text-xs text-slate-900 dark:text-white"
+                            >
+                              <option value="">Aucune</option>
+                              {intercropOptions.map((c) => {
+                                const legInfo = treePlan?.legumeOptions.find((l) => l.cropId === c.id);
+                                return (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                    {legInfo ? ` (+${legInfo.nitrogenFixationKgHa[0]}–${legInfo.nitrogenFixationKgHa[1]} kg N/ha)` : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+                        )}
 
-                      {rotationOptions.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-sky-700 dark:text-sky-400 inline-flex items-center gap-1">
-                            <RefreshCw className="h-3.5 w-3.5" /> 2e cycle (rotation anti-ravageurs) :
-                          </span>
-                          <select
-                            value={lot.successionCropId || ''}
-                            onChange={(e) => updateLot(lot.id, { successionCropId: e.target.value || undefined })}
-                            className="px-3 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/50 dark:bg-sky-950/30 font-bold text-xs dark:text-white"
-                          >
-                            <option value="">Aucune</option>
-                            {rotationOptions.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
+                        {rotationOptions.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sky-700 dark:text-sky-400 inline-flex items-center gap-1">
+                              <RefreshCw className="h-3.5 w-3.5" /> 2e cycle (rotation anti-ravageurs) :
+                            </span>
+                            <select
+                              value={lot.successionCropId || ''}
+                              onChange={(e) => updateLot(lot.id, { successionCropId: e.target.value || undefined })}
+                              className="px-3 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/50 dark:bg-sky-950/30 font-bold text-xs text-slate-900 dark:text-white"
+                            >
+                              <option value="">Aucune</option>
+                              {rotationOptions.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Conseil enrichissement sol Arbre + Légumineuse */}
+                      {treePlan && (
+                        <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 text-[11px] text-slate-700 dark:text-slate-300 space-y-1">
+                          <p>
+                            <strong className="text-emerald-800 dark:text-emerald-300">
+                              {selectedLegumeDetail
+                                ? `✓ ${selectedLegumeDetail.cropName} sélectionné (+${selectedLegumeDetail.nitrogenFixationKgHa[0]}–${selectedLegumeDetail.nitrogenFixationKgHa[1]} kg N/ha)`
+                                : `Conseil agroforestier (${treePlan.spacingMeters})`} :
+                            </strong>{' '}
+                            {selectedLegumeDetail ? selectedLegumeDetail.benefitSummary : treePlan.technicalTip}
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            Rayon dégagé au tronc : {treePlan.trunkClearanceMeters} m · Économie estimée : −{treePlan.fertilizerSavingsPercent} % d’engrais azotés
+                            {treePlan.greenManureServices[0] ? ` · Engrais vert bonus : ${treePlan.greenManureServices[0].name}` : ''}.
+                          </p>
+                          {selectedLegumeDetail?.soilWarning && (
+                            <p className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                              ⚠️ Sol {soilTexture} : {selectedLegumeDetail.soilWarning}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1097,6 +1529,71 @@ const MultiCropWizard: React.FC<MultiCropWizardProps> = ({ initialLandId, onSwit
                       </p>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* Alertes agroécologiques & Valorisation Distillation / Eau-de-vie (Monde) */}
+              {audit.agroecologyReport && audit.agroecologyReport.activeConflicts.length > 0 && (
+                <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-2xl p-5 space-y-2.5">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-rose-800 dark:text-rose-300 flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4" /> Plantes concurrentes à séparer sur le terrain ({audit.agroecologyReport.activeConflicts.length})
+                  </h3>
+                  <div className="space-y-2 text-xs">
+                    {audit.agroecologyReport.activeConflicts.map((c, idx) => (
+                      <p key={idx} className="text-slate-700 dark:text-slate-200">
+                        • <strong>{c.cropAName} × {c.cropBName} :</strong> {c.reason} <em>(Parade : {c.mitigation})</em>
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {audit.distillationOpportunities && audit.distillationOpportunities.length > 0 && (
+                <div className="bg-gradient-to-br from-amber-50 to-orange-50/60 dark:from-amber-950/30 dark:to-slate-900 border border-amber-200 dark:border-amber-800/60 rounded-3xl p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-black uppercase tracking-widest text-amber-800 dark:text-amber-300">
+                        🥃 Valorisation Haute Valeur Ajoutée · Benchmark Mondial
+                      </p>
+                      <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                        Pistes de Transformation en Eau-de-vie (Alcool) pour vos cultures retenues
+                      </h3>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-amber-600 text-white text-xs font-black">
+                      {audit.distillationOpportunities.length} filière(s) éligible(s)
+                    </span>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {audit.distillationOpportunities.map((item) => (
+                      <div
+                        key={`${item.cropId}-${item.option.id}`}
+                        className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-800/50 space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-black text-slate-900 dark:text-white">
+                            {item.option.icon} {item.cropName} → {item.option.name}
+                          </span>
+                          <span className="text-[11px] font-black text-amber-700 dark:text-amber-300 shrink-0">
+                            ~{fmtFcfa(item.option.revenuePerKg)}/kg
+                          </span>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-300">{item.option.description}</p>
+                        {item.option.worldReference && (
+                          <p className="text-[11px] font-bold text-amber-900 dark:text-amber-300">
+                            🌍 Ailleurs dans le monde : {item.option.worldReference}
+                          </p>
+                        )}
+                        {item.option.alcoholYieldNote && (
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            ⚗️ {item.option.alcoholYieldNote}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 italic">
+                    ⚖️ Distillation contrôlée (alambic certifié, séparation têtes/queues) et agrément sanitaire/fiscal requis selon le pays. Alternative sans alcool : vinaigre de fruit ou alcool neutre pharmaceutique/cosmétique.
+                  </p>
                 </div>
               )}
 

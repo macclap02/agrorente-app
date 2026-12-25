@@ -18,6 +18,10 @@ import {
   Calendar,
   Stethoscope,
   Utensils,
+  Layers,
+  Globe2,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/currencyUtils';
 import { useFavorites } from '../../hooks/useFavorites';
@@ -28,6 +32,11 @@ import { livestockGuides } from '../../data/livestockGuides';
 import { getCropImageUrl } from '../../data/cropImages';
 import { resolveAssetUrl } from '../../utils/assetsUrl';
 import { getPrice } from '../../data/marketPrices';
+import {
+  getCropCompanionship,
+  getTreeLegumeIntercropPlan,
+} from '../../services/agroecologyService';
+import { coproductsService } from '../../services/coproductsService';
 
 interface CropDetailProps {
   crop: any;
@@ -285,6 +294,18 @@ const CropDetail = ({ crop }: CropDetailProps) => {
     () => (crop && isLivestock ? livestockGuides.find((g) => g.id === crop.id) || null : null),
     [crop, isLivestock]
   );
+  const companionship = useMemo(
+    () => (crop && !isLivestock && !isPisciculture ? getCropCompanionship(crop.id) : null),
+    [crop, isLivestock, isPisciculture]
+  );
+  const treeLegumePlan = useMemo(
+    () => (crop && !isLivestock && !isPisciculture ? getTreeLegumeIntercropPlan(crop.id, 'limoneux') : null),
+    [crop, isLivestock, isPisciculture]
+  );
+  const distillationOptions = useMemo(
+    () => (crop ? coproductsService.getDistillationOptionsForCrop(crop.id) : []),
+    [crop]
+  );
 
   if (!crop) return <div className="p-8 text-center text-slate-400">Filière introuvable</div>;
 
@@ -417,6 +438,187 @@ const CropDetail = ({ crop }: CropDetailProps) => {
               </div>
             </div>
           </BlurredSection>
+
+          {/* Agroécologie : Intercalaires Arbres+Légumineuses, Compagnes/Concurrentes & 3 Sœurs */}
+          {companionship && (
+            <BlurredSection title="Agroécologie : Associations, Compagnes & 3 Sœurs" isLocked={false}>
+              <div className="space-y-6">
+                {/* Badge famille + Rôle 3 Sœurs */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                    Famille : {companionship.botanicalFamily}
+                  </span>
+                  {companionship.isLegume && (
+                    <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
+                      🌱 Légumineuse fixatrice d’azote (N₂)
+                    </span>
+                  )}
+                  {companionship.threeSistersRoles.map((role) => (
+                    <span
+                      key={role.role}
+                      className="px-3 py-1 rounded-full text-xs font-black bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200"
+                    >
+                      {role.roleIcon} Dynamique 3 Sœurs : {role.roleLabel}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Encadré Dynamique 3 Sœurs */}
+                {companionship.threeSistersRoles.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/50 space-y-2">
+                    <p className="text-xs font-black uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                      🌽🫘🎃 Intégration dans la guilde des 3 Sœurs (Tuteur · Grimpante Azote · Couvre-sol Courge)
+                    </p>
+                    {companionship.threeSistersRoles.map((r) => (
+                      <div key={r.role} className="text-xs text-slate-700 dark:text-slate-200 space-y-1">
+                        <p>
+                          <strong>{r.roleIcon} {r.stratum} :</strong> {r.mechanism}
+                        </p>
+                        {r.note && <p className="text-amber-800 dark:text-amber-300 italic">Note : {r.note}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Plan Intercalaire Arbres + Légumineuses */}
+                {treeLegumePlan && (
+                  <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/50 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-black uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                        🌳 Intercaler avec des Légumineuses pour enrichir le sol
+                      </p>
+                      <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                        −{treeLegumePlan.fertilizerSavingsPercent} % engrais azotés
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                      Espacement {treeLegumePlan.spacingMeters} · <strong>{treeLegumePlan.usableInterrowPercent} % d’interligne libre</strong> ({treeLegumePlan.intercropWindowYears}) · Rayon dégagé au tronc : {treeLegumePlan.trunkClearanceMeters} m.
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-2.5">
+                      {treeLegumePlan.legumeOptions.slice(0, 4).map((leg) => (
+                        <Link
+                          key={leg.cropId}
+                          to={`/cultures/${leg.cropId}`}
+                          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-800/60 hover:border-emerald-500 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-slate-900 dark:text-white">{leg.cropName}</span>
+                            <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 rounded-full">
+                              +{leg.nitrogenFixationKgHa[0]}–{leg.nitrogenFixationKgHa[1]} kg N/ha
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">{leg.benefitSummary}</p>
+                        </Link>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-emerald-900 dark:text-emerald-200 italic">
+                      💡 {treeLegumePlan.technicalTip}
+                    </p>
+                  </div>
+                )}
+
+                {/* Plantes Compagnes vs Concurrentes */}
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4" /> Plantes Compagnes ({companionship.companions.length})
+                    </h4>
+                    <div className="space-y-2">
+                      {companionship.companions.map((comp) => (
+                        <div
+                          key={comp.cropId}
+                          className="p-3 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40"
+                        >
+                          {comp.isExternalReference ? (
+                            <p className="text-xs font-black text-slate-900 dark:text-white">{comp.cropName}</p>
+                          ) : (
+                            <Link
+                              to={`/cultures/${comp.cropId}`}
+                              className="text-xs font-black text-emerald-800 dark:text-emerald-300 hover:underline"
+                            >
+                              {comp.cropName} →
+                            </Link>
+                          )}
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{comp.reason}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
+                      <XCircle className="h-4 w-4" /> Plantes Concurrentes / À éloigner ({companionship.competitors.length})
+                    </h4>
+                    {companionship.competitors.length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                        Peu de concurrence directe documentée ; maintenir une rotation botanique variée.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {companionship.competitors.map((conf) => (
+                          <div
+                            key={conf.cropId}
+                            className="p-3 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/40"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-black text-rose-900 dark:text-rose-200">{conf.cropName}</span>
+                              <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${conf.severity === 'high' ? 'bg-rose-600 text-white' : 'bg-amber-200 text-amber-900'}`}>
+                                {conf.severity === 'high' ? 'Conflit fort' : 'Concurrence'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-700 dark:text-slate-300 mt-0.5 leading-snug">{conf.reason}</p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                              <strong>Parade :</strong> {conf.mitigation}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </BlurredSection>
+          )}
+
+          {/* Valorisation Distillation / Eau-de-vie (Benchmark mondial) */}
+          {distillationOptions.length > 0 && (
+            <BlurredSection title="Valorisation Haute Valeur : Distillation & Eau-de-vie (Monde)" isLocked={false}>
+              <div className="space-y-4">
+                {distillationOptions.map((opt) => (
+                  <div
+                    key={opt.id}
+                    className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/60 dark:from-amber-950/30 dark:to-slate-900 border border-amber-200 dark:border-amber-800/60 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                        <span>{opt.icon}</span>
+                        <span>{opt.name}</span>
+                      </h4>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-full bg-amber-600 text-white">
+                        <Globe2 className="h-3.5 w-3.5" /> ~{formatCurrency(opt.revenuePerKg)} / kg valorisé
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">{opt.description}</p>
+                    {opt.worldReference && (
+                      <p className="text-xs font-bold text-amber-900 dark:text-amber-300 bg-white/80 dark:bg-slate-900/70 px-3 py-2 rounded-xl border border-amber-200/70 dark:border-amber-800/40">
+                        🌍 Références mondiales : {opt.worldReference}
+                      </p>
+                    )}
+                    {opt.alcoholYieldNote && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        <strong>⚗️ Rendement matière :</strong> {opt.alcoholYieldNote}
+                      </p>
+                    )}
+                    {opt.regulatoryNote && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
+                        ⚖️ {opt.regulatoryNote}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </BlurredSection>
+          )}
 
           {/* Ravageurs & Prophylaxie (100% Gratuit pour crédibilité agronomique) */}
           {Array.isArray(crop.pests) && crop.pests.length > 0 && (
@@ -630,6 +832,16 @@ const CropDetail = ({ crop }: CropDetailProps) => {
               >
                 <Calculator className="h-4 w-4" /> Simuler cette filière
               </button>
+
+              {!isLivestock && !isPisciculture && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/parcellage?crop=${encodeURIComponent(crop.id)}`)}
+                  className="w-full bg-white/10 hover:bg-white/20 border border-white/20 text-white py-3 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 active:scale-95 transition-all"
+                >
+                  <Layers className="h-4 w-4 text-teal-300" /> Associer en Parcellage
+                </button>
+              )}
             </div>
           </div>
 

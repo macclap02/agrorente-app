@@ -3,7 +3,7 @@ import { pb, isPocketBaseConfigured } from '../lib/pocketbase';
 import { flutterwaveService, FlutterwavePaymentRequest } from './flutterwaveService';
 
 export type PlanId = 'seasonal' | 'farmer' | 'investor';
-export type PaymentProvider = 'cinetpay' | 'flutterwave' | 'auto';
+export type PaymentProvider = 'fedapay' | 'kkiapay' | 'cinetpay' | 'flutterwave' | 'auto';
 
 export interface Plan {
   id: PlanId;
@@ -71,11 +71,26 @@ export function loadCinetPaySdk(): Promise<void> {
   return cinetPayLoadPromise;
 }
 
+const FEDAPAY_CONFIG = {
+  publicKey: import.meta.env.VITE_FEDAPAY_PUBLIC_KEY || '',
+  environment: import.meta.env.VITE_FEDAPAY_ENV || 'sandbox',
+};
+
+const KKIAPAY_CONFIG = {
+  publicKey: import.meta.env.VITE_KKIAPAY_PUBLIC_KEY || '',
+  sandbox: (import.meta.env.VITE_KKIAPAY_SANDBOX || 'true') === 'true',
+};
+
 export const paymentService = {
   detectBestProvider(countryCode?: string): PaymentProvider {
-    if (!countryCode) return 'cinetpay';
+    if (!countryCode) return 'fedapay';
     const code = countryCode.toUpperCase();
-    const flutterwavePreferred = ['NG', 'GH', 'KE', 'TZ', 'UG', 'ZM', 'RW', 'TG'];
+    // Bénin & Togo : FedaPay / KKiaPay gèrent nativement MTN MoMo, Moov Money et Celtiis Cash
+    if (code === 'BJ' || code === 'TG') {
+      if (FEDAPAY_CONFIG.publicKey || !CINETPAY_CONFIG.apikey) return 'fedapay';
+      if (KKIAPAY_CONFIG.publicKey) return 'kkiapay';
+    }
+    const flutterwavePreferred = ['NG', 'GH', 'KE', 'TZ', 'UG', 'ZM', 'RW'];
     return flutterwavePreferred.includes(code) ? 'flutterwave' : 'cinetpay';
   },
 
@@ -126,10 +141,44 @@ export const paymentService = {
       transaction_id: transactionId,
     });
 
+    if (provider === 'fedapay') {
+      return this.initiateFedaPayPayment(plan, order.id, transactionId);
+    }
+    if (provider === 'kkiapay') {
+      return this.initiateKKiaPayPayment(plan, order.id, transactionId);
+    }
     if (provider === 'flutterwave') {
       return this.initiateFlutterwavePayment(plan, order.id, transactionId, options?.phoneNumber);
     }
     return this.initiateCinetPayPayment(plan, order.id, transactionId);
+  },
+
+  async initiateFedaPayPayment(plan: Plan, orderId: string, transactionId: string): Promise<void> {
+    if (!FEDAPAY_CONFIG.publicKey) {
+      throw new Error(
+        "FedaPay n'est pas encore configuré (VITE_FEDAPAY_PUBLIC_KEY manquant). Configurez votre clé FedaPay pour MTN MoMo, Moov Money & Celtiis Cash."
+      );
+    }
+    const baseUrl =
+      FEDAPAY_CONFIG.environment === 'live'
+        ? 'https://checkout.fedapay.com'
+        : 'https://sandbox-checkout.fedapay.com';
+    const callbackUrl = encodeURIComponent(
+      `${window.location.origin}/payment-success?order=${orderId}&plan=${plan.id}&provider=fedapay&tx_ref=${transactionId}`
+    );
+    window.location.href = `${baseUrl}?public_key=${encodeURIComponent(FEDAPAY_CONFIG.publicKey)}&amount=${plan.amount}&currency=${plan.currency}&description=${encodeURIComponent(plan.description)}&callback_url=${callbackUrl}`;
+  },
+
+  async initiateKKiaPayPayment(plan: Plan, orderId: string, transactionId: string): Promise<void> {
+    if (!KKIAPAY_CONFIG.publicKey) {
+      throw new Error(
+        "KKiaPay n'est pas encore configuré (VITE_KKIAPAY_PUBLIC_KEY manquant). Configurez votre clé KKiaPay pour MTN MoMo, Moov Money & Celtiis Cash."
+      );
+    }
+    const callbackUrl = encodeURIComponent(
+      `${window.location.origin}/payment-success?order=${orderId}&plan=${plan.id}&provider=kkiapay&tx_ref=${transactionId}`
+    );
+    window.location.href = `https://widget.kkiapay.me/?key=${encodeURIComponent(KKIAPAY_CONFIG.publicKey)}&amount=${plan.amount}&sandbox=${KKIAPAY_CONFIG.sandbox}&callback=${callbackUrl}`;
   },
 
   async initiateCinetPayPayment(plan: Plan, orderId: string, transactionId: string): Promise<void> {
@@ -301,6 +350,27 @@ export const paymentService = {
         : p;
 
     const uemoaCountries = ['BJ', 'BF', 'CI', 'ML', 'NE', 'SN', 'TG'];
+    if (code === 'BJ') {
+      providers.push(
+        {
+          id: 'fedapay',
+          name: 'FedaPay Bénin (Recommandé · Mobile Money & Carte)',
+          networks: ['MTN Mobile Money', 'Moov Money', 'Celtiis Cash', 'Visa / Mastercard'],
+        },
+        {
+          id: 'kkiapay',
+          name: 'KKiaPay Bénin (Mobile Money & Carte)',
+          networks: ['MTN Mobile Money', 'Moov Money', 'Celtiis Cash', 'Carte Bancaire'],
+        }
+      );
+    } else if (code === 'TG') {
+      providers.push({
+        id: 'fedapay',
+        name: 'FedaPay Togo (Mobile Money)',
+        networks: ['Mixx by Yas (TMoney)', 'Flooz (Moov Money)'],
+      });
+    }
+
     if (uemoaCountries.includes(code)) {
       providers.push({
         id: 'cinetpay',

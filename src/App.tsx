@@ -8,9 +8,10 @@ import Navbar from './components/Navbar';
 import FixedBottomNavigation from './components/FixedBottomNavigation';
 import ScrollToTop from './components/ScrollToTop';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { Leaf, Sprout, Calculator, Users, BookOpen, ArrowLeft } from 'lucide-react';
+import { Leaf, Sprout, Calculator, Users, BookOpen, ArrowLeft, Layers } from 'lucide-react';
 import { HelmetProvider } from 'react-helmet-async';
 import { ThemeProvider } from './context/ThemeContext';
+import { CountryPackProvider } from './context/CountryPackContext';
 import Footer from './components/Footer';
 
 const Home = React.lazy(() => import('./pages/Home'));
@@ -73,9 +74,10 @@ const AppContent = () => {
   }
 
   const navItems = [
-    { path: '/profiles', label: 'Parcelles', icon: Leaf, requireAuth: true },
-    { path: '/cultures', label: 'Cultures', icon: Sprout },
+    { path: '/parcellage', label: 'Parcellage', icon: Layers },
     { path: '/simulator', label: 'Simulateur', icon: Calculator },
+    { path: '/cultures', label: 'Cultures', icon: Sprout },
+    { path: '/profiles', label: 'Mes Terrains', icon: Leaf, requireAuth: true },
     { path: '/directory', label: 'Annuaire', icon: Users },
     { path: '/articles', label: 'Guides', icon: BookOpen },
   ];
@@ -99,6 +101,7 @@ const AppContent = () => {
             />
             <Route path="/cultures" element={<CulturesListPage />} />
             <Route path="/cultures/:id" element={<CultureDetailPage />} />
+            <Route path="/parcellage" element={<Simulator forcedMode="multicrop" />} />
             <Route path="/simulator" element={<Simulator />} />
             <Route path="/directory" element={<Directory />} />
             <Route path="/directory/register" element={<RegisterOrganization />} />
@@ -130,13 +133,15 @@ const App = () => {
   return (
     <HelmetProvider>
       <ThemeProvider>
-        <AuthProvider>
-          <ErrorBoundary>
-            <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-              <AppContent />
-            </Router>
-          </ErrorBoundary>
-        </AuthProvider>
+        <CountryPackProvider>
+          <AuthProvider>
+            <ErrorBoundary>
+              <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <AppContent />
+              </Router>
+            </ErrorBoundary>
+          </AuthProvider>
+        </CountryPackProvider>
       </ThemeProvider>
     </HelmetProvider>
   );

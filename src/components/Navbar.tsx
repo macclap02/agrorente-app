@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, X, LogOut, Sun, Moon, Home } from 'lucide-react';
+import { Menu, X, LogOut, Sun, Moon, Home, Globe2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LoginModal from './LoginModal';
 import { useTheme } from '../context/ThemeContext';
+import { useCountryPack } from '../context/CountryPackContext';
+import type { CountryPackId } from '../packs';
 import Logo from './Logo';
 import NotificationCenter from './notifications/NotificationCenter';
 
@@ -23,6 +25,7 @@ const Navbar: React.FC<NavbarProps> = ({ items }) => {
   const location = useLocation();
   const { user, signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { activePack, activePackId, availablePacks, isLocked, setActivePackId } = useCountryPack();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
@@ -79,7 +82,32 @@ const Navbar: React.FC<NavbarProps> = ({ items }) => {
               })}
             </div>
 
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-3">
+              {/* Sélecteur Country Strategy Pack (ou badge verrouillé en mode dédié pays) */}
+              {isLocked && activePack ? (
+                <span className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-black border border-emerald-200 dark:border-emerald-800">
+                  <span>{activePack.flagEmoji}</span>
+                  <span>{activePack.programShortBadge}</span>
+                </span>
+              ) : (
+                <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50/80 dark:bg-slate-800 border border-emerald-200/80 dark:border-slate-700">
+                  <Globe2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <select
+                    aria-label="Programme national actif"
+                    value={activePackId}
+                    onChange={(e) => setActivePackId(e.target.value as CountryPackId | 'panafrican')}
+                    className="bg-transparent text-xs font-black text-emerald-900 dark:text-emerald-300 outline-none cursor-pointer pr-1"
+                  >
+                    <option value="panafrican" className="text-slate-900">🌍 Pan-Africain</option>
+                    {availablePacks.map((pack) => (
+                      <option key={pack.id} value={pack.id} className="text-slate-900">
+                        {pack.flagEmoji} {pack.programShortBadge}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <button
                 onClick={toggleTheme}
                 className="p-2.5 rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"

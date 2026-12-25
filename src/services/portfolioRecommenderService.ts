@@ -9,6 +9,7 @@ import { crops as allCrops } from '../data/crops';
 import { getPrice } from '../data/marketPrices';
 import { getMarketSignalsForCountry, MarketSignal } from './marketIntelligenceService';
 import { calculateCompatibility, SoilType } from './cropSoilClimateMatcher';
+import { getTreeLegumeIntercropPlan, isTreeOrPerennialAgroforestryCrop } from './agroecologyService';
 import type {
   OrientationAnswers,
   ParcelCompartment,
@@ -88,6 +89,11 @@ const PERENNIAL_IDS = new Set([
   'pitaya',
   'ananas',
   'poivre_noir',
+  'njansan',
+  'bobimbi',
+  'jatropha',
+  'moringa',
+  'raisin',
 ]);
 
 export function isShortCycleCrop(cropId: string): boolean {
@@ -95,16 +101,35 @@ export function isShortCycleCrop(cropId: string): boolean {
 }
 
 export function isPerennialCrop(cropId: string): boolean {
-  return PERENNIAL_IDS.has(cropId);
+  return PERENNIAL_IDS.has(cropId) || isTreeOrPerennialAgroforestryCrop(cropId);
 }
 
 /**
- * Retourne les meilleures cultures intercalaires (années 1–3) sous une culture pérenne.
+ * Retourne les meilleures cultures intercalaires (années 1–4) sous une culture arboricole / pérenne,
+ * en priorisant les légumineuses fixatrices d'azote (soja, niébé, arachide, pois d'Angole, pois chiche)
+ * classées selon la texture du sol pour enrichir durablement la parcelle.
  */
-export function getSuggestedIntercrops(perennialCropId: string): CatalogCrop[] {
+export function getSuggestedIntercrops(
+  perennialCropId: string,
+  soilTexture: SoilType = 'limoneux'
+): CatalogCrop[] {
   if (!isPerennialCrop(perennialCropId)) return [];
-  const preferred = ['soja', 'niebe', 'arachide', 'manioc', 'gingembre'];
-  return preferred
+  const plan = getTreeLegumeIntercropPlan(perennialCropId, soilTexture);
+  const preferredIds = plan
+    ? [
+        ...plan.legumeOptions.map((l) => l.cropId),
+        // En sous-étage mi-ombre (arbres adultes / cacao) ou option complémentaire
+        ...(perennialCropId === 'cacao' || perennialCropId === 'cafe' ? ['banane_plantain', 'taro'] : ['gingembre']),
+      ]
+    : ['soja', 'niebe', 'arachide', 'pois_angole', 'gingembre'];
+
+  const seen = new Set<string>();
+  return preferredIds
+    .filter((id) => {
+      if (id === perennialCropId || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    })
     .map((id) => allCrops.find((c) => c.id === id))
     .filter((c): c is CatalogCrop => Boolean(c));
 }

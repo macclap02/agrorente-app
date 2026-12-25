@@ -39,20 +39,25 @@ import { coproductsService } from '../../services/coproductsService';
 import PremiumBusinessPlan from '../business-plan/BusinessPlanDashboard';
 import Logo from '../Logo';
 import CoproductsSelector from './CoproductsSelector';
+import AgroecologyInsightsCard from './AgroecologyInsightsCard';
 import { calculatePiscicultureViability, PiscicultureInput, PiscicultureCycleResult } from '../../services/piscicultureService';
 import { generateZoningRecommendations, ZoningResult } from '../../services/parcelZoningService';
 import { LoadingState } from '../common/LoadingState';
+import { useCountryPack } from '../../context/CountryPackContext';
+import { getPriorityCropPolicy } from '../../packs';
 
 const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
     const { user } = useAuth();
+    const { activePack, defaultCountryName } = useCountryPack();
     const { organizations, loading: orgsLoading } = useDirectory();
-    const [country, setCountry] = useState(initialData?.country || 'Bénin');
+    const [country, setCountry] = useState(initialData?.country || defaultCountryName || 'Bénin');
     const [cropId, setCropId] = useState(initialData?.cropId || '');
     const [area, setArea] = useState(initialData?.area || '2.5');
     const [waterSource, setWaterSource] = useState<'none' | 'rain' | 'well' | 'borehole' | 'river' | 'stream'>('rain');
     const [budget, setBudget] = useState('');
     const [hasColdStorage, setHasColdStorage] = useState(false);
     const [hasGreenhouse, setHasGreenhouse] = useState(false);
+    const [useCertifiedSeeds, setUseCertifiedSeeds] = useState(true);
     const [gps, setGps] = useState(initialData?.gps || '');
     const [showMap, setShowMap] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -652,10 +657,12 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                 gpsCoordinates: gps,
                 budget: parseFloat(budget || '0'),
                 hasGreenhouse,
+                hasColdStorage,
                 ownerPresence,
                 employmentModel: userProfile === 'farmer_self' ? 'self_managed' : (selectedEmploymentModel as 'metayage' | 'resident_subsistence' | 'hired_workers' | undefined),
                 includeSecondaryProducts,
-                investorProfile
+                investorProfile,
+                useCertifiedSeeds
             });
             console.log('[Audit] Résultat reçu:', r);
             
@@ -725,12 +732,13 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
     const renderSoilBadge = (texture: string) => {
         const colors: any = {
             'argileux': 'bg-amber-800 text-amber-100 border-amber-900',
-            'sableux': 'bg-yellow-100 text-yellow-800 border-yellow-200',
-            'limoneux': 'bg-emerald-100 text-emerald-800 border-emerald-200',
-            'latéritique': 'bg-red-100 text-red-800 border-red-200',
+            'sableux': 'bg-yellow-100 text-yellow-900 border-yellow-300 dark:bg-yellow-900/50 dark:text-yellow-200 dark:border-yellow-700',
+            'limoneux': 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-900/50 dark:text-emerald-200 dark:border-emerald-700',
+            'franco-sableux': 'bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-900/50 dark:text-teal-200 dark:border-teal-700',
+            'latéritique': 'bg-red-100 text-red-900 border-red-300 dark:bg-red-900/50 dark:text-red-200 dark:border-red-700',
         };
         return (
-            <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border ${colors[texture] || 'bg-slate-100'}`}>
+            <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border ${colors[texture] || 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'}`}>
                 {texture}
             </span>
         );
@@ -803,8 +811,8 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                         <form onSubmit={onRunDiagnostic} className="space-y-6">
 
                             {/* cropId Select (First) */}
-                            <div className="space-y-1 opacity-80 hover:opacity-100 transition-opacity">
-                                <label className="text-xs font-black text-slate-900 uppercase tracking-widest ml-1">
+                            <div className="space-y-1 opacity-95 hover:opacity-100 transition-opacity">
+                                <label className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-widest ml-1">
                                     Type de Production / Spéculation
                                 </label>
                                 <select
@@ -842,11 +850,11 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                 <>
                                     {/* GPS SECTION */}
                                     <div className="space-y-2">
-                                        <label className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                            <MapPin className="h-4 w-4 text-emerald-600" />
+                                        <label className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-widest flex items-center gap-2">
+                                            <MapPin className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                                             Localisation du terrain
                                         </label>
-                                        <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-100 space-y-3">
+                                        <div className="p-4 bg-emerald-50/50 dark:bg-emerald-950/30 rounded-xl border border-emerald-100 dark:border-emerald-900/50 space-y-3">
                                             <div className="relative">
                                                 <input
                                                     type="text"
@@ -1108,12 +1116,12 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
 
                     {/* STEP 1: EMPTY STATE */}
                     {step === 'input' && !loading && (
-                        <div className="premium-card p-20 text-center flex flex-col items-center border-dashed border-2 h-full justify-center bg-slate-50/50">
-                            <div className="bg-white p-6 rounded-3xl mb-4 shadow-sm">
+                        <div className="premium-card p-20 text-center flex flex-col items-center border-dashed border-2 border-slate-200 dark:border-slate-700 h-full justify-center bg-slate-50/50 dark:bg-slate-900/70">
+                            <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl mb-4 shadow-sm">
                                 <MapPin className="h-12 w-12 text-emerald-500" />
                             </div>
-                            <h3 className="text-xl font-bold text-slate-900">En attente de localisation</h3>
-                            <p className="text-slate-500 max-w-sm mt-2 text-sm">
+                            <h3 className="text-xl font-bold text-slate-900 dark:text-white">En attente de localisation</h3>
+                            <p className="text-slate-500 dark:text-slate-400 max-w-sm mt-2 text-sm">
                                 Sélectionnez votre terrain à gauche pour lancer l'analyse pédologique.
                             </p>
                         </div>
@@ -1476,20 +1484,20 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                     {/* 2.2 COHERENCE CHECK (If Crop Selected) */}
                                     {cropId && diagnosticData.coherenceAnalysis && (
                                         <div className={`rounded-3xl p-8 border-2 ${diagnosticData.coherenceAnalysis.isCoherent
-                                            ? 'bg-emerald-50 border-emerald-100'
-                                            : 'bg-white border-amber-200 shadow-xl'
+                                            ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800'
+                                            : 'bg-white dark:bg-slate-900 border-amber-300 dark:border-amber-700 shadow-xl'
                                             }`}>
                                             <div className="flex items-start justify-between mb-6">
                                                 <div className="flex items-center gap-3">
-                                                    <div className={`p-3 rounded-xl ${diagnosticData.coherenceAnalysis.isCoherent ? 'bg-emerald-200 text-emerald-800' : 'bg-amber-100 text-amber-600'
+                                                    <div className={`p-3 rounded-xl ${diagnosticData.coherenceAnalysis.isCoherent ? 'bg-emerald-200 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200' : 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
                                                         }`}>
                                                         {diagnosticData.coherenceAnalysis.isCoherent ? <CheckCircle2 className="h-8 w-8" /> : <AlertCircle className="h-8 w-8" />}
                                                     </div>
                                                     <div>
-                                                        <h3 className={`text-xl font-black ${diagnosticData.coherenceAnalysis.isCoherent ? 'text-emerald-900' : 'text-slate-900'}`}>
+                                                        <h3 className={`text-xl font-black ${diagnosticData.coherenceAnalysis.isCoherent ? 'text-emerald-900 dark:text-emerald-200' : 'text-slate-900 dark:text-white'}`}>
                                                             {diagnosticData.coherenceAnalysis.isCoherent ? 'Choix Cohérent' : '⚠️ Incohérence Détectée'}
                                                         </h3>
-                                                        <p className="text-xs font-bold opacity-70 uppercase tracking-widest">Analyse de Viabilité</p>
+                                                        <p className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest">Analyse de Viabilité</p>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1498,50 +1506,50 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                 const amendment = agroServices.getAmendmentRecommendations(cropId || '', diagnosticData.soil.texture);
                                                 return (
                                                     <div className="mb-6">
-                                                        <p className="text-slate-700 text-sm mb-4">
-                                                            Attention, vous envisagez de cultiver du <span className="font-bold">{allCrops.find(c => c.id === cropId)?.name}</span> sur un sol <span className="font-bold border-b-2 border-amber-400">{diagnosticData.soil.texture}</span> alors qu'il préfère un sol <span className="font-bold text-emerald-600">{diagnosticData.coherenceAnalysis.idealSoil}</span>.
+                                                        <p className="text-slate-700 dark:text-slate-200 text-sm mb-4">
+                                                            Attention, vous envisagez de cultiver du <span className="font-bold">{allCrops.find(c => c.id === cropId)?.name}</span> sur un sol <span className="font-bold border-b-2 border-amber-400">{diagnosticData.soil.texture}</span> alors qu'il préfère un sol <span className="font-bold text-emerald-600 dark:text-emerald-400">{diagnosticData.coherenceAnalysis.idealSoil}</span>.
                                                         </p>
 
-                                                        <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 flex items-center justify-between gap-4">
+                                                        <div className="bg-amber-50 dark:bg-amber-950/40 p-4 rounded-xl border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-4">
                                                             <div>
-                                                                <p className="text-xs font-bold text-amber-800 uppercase">Manque à gagner estimé</p>
-                                                                <p className="text-xs text-amber-700">Dû à l'inadéquation du sol</p>
+                                                                <p className="text-xs font-bold text-amber-800 dark:text-amber-300 uppercase">Manque à gagner estimé</p>
+                                                                <p className="text-xs text-amber-700 dark:text-amber-200/80">Dû à l'inadéquation du sol</p>
                                                             </div>
                                                             <div className="text-right">
-                                                                <p className="text-2xl font-black text-amber-600">-{diagnosticData.coherenceAnalysis.lossPercent}%</p>
-                                                                <p className="text-xs font-bold text-amber-800">Soit ~{formatCurrency(diagnosticData.coherenceAnalysis.lossAmount)} / an</p>
+                                                                <p className="text-2xl font-black text-amber-600 dark:text-amber-400">-{diagnosticData.coherenceAnalysis.lossPercent}%</p>
+                                                                <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Soit ~{formatCurrency(diagnosticData.coherenceAnalysis.lossAmount)} / an</p>
                                                             </div>
                                                         </div>
 
                                                         {/* RECOMMANDATIONS D'AMENDEMENT */}
-                                                        <div className="mt-6 bg-blue-50 rounded-xl border border-blue-200 p-5">
+                                                        <div className="mt-6 bg-blue-50 dark:bg-blue-950/35 rounded-xl border border-blue-200 dark:border-blue-800 p-5">
                                                             <div className="flex items-center gap-2 mb-4">
                                                                 <div className={`w-3 h-3 rounded-full ${amendment.priority === 'high' ? 'bg-red-500' : amendment.priority === 'medium' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-                                                                <h4 className="text-sm font-black text-blue-900 uppercase tracking-widest">
+                                                                <h4 className="text-sm font-black text-blue-900 dark:text-blue-200 uppercase tracking-widest">
                                                                     {amendment.priority === 'high' ? 'Amendements Prioritaires Requis' : 'Amendements Recommandés'}
                                                                 </h4>
-                                                                <span className="ml-auto text-xs font-bold text-blue-700 bg-blue-100 px-2 py-1 rounded-full">
+                                                                <span className="ml-auto text-xs font-bold text-blue-700 dark:text-blue-200 bg-blue-100 dark:bg-blue-900/60 px-2 py-1 rounded-full">
                                                                     {amendment.successProbability}% de réussite
                                                                 </span>
                                                             </div>
 
                                                             <ul className="space-y-2 mb-4">
                                                                 {amendment.actions.map((action, idx) => (
-                                                                    <li key={idx} className="flex items-start gap-2 text-sm text-slate-700">
-                                                                        <span className="text-blue-600 mt-0.5">•</span>
+                                                                    <li key={idx} className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+                                                                        <span className="text-blue-600 dark:text-blue-400 mt-0.5">•</span>
                                                                         <span>{action}</span>
                                                                     </li>
                                                                 ))}
                                                             </ul>
 
-                                                            <div className="flex items-center justify-between pt-4 border-t border-blue-200">
+                                                            <div className="flex items-center justify-between pt-4 border-t border-blue-200 dark:border-blue-800">
                                                                 <div>
-                                                                    <p className="text-xs font-bold text-slate-500 uppercase">Coût estimé</p>
-                                                                    <p className="text-sm font-bold text-slate-900">{amendment.estimatedCost}</p>
+                                                                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Coût estimé</p>
+                                                                    <p className="text-sm font-bold text-slate-900 dark:text-white">{amendment.estimatedCost}</p>
                                                                 </div>
                                                                 <div className="text-right">
-                                                                    <p className="text-xs font-bold text-slate-500 uppercase">Délai d'amélioration</p>
-                                                                    <p className="text-sm font-bold text-slate-900">{amendment.timeToImprovement}</p>
+                                                                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Délai d'amélioration</p>
+                                                                    <p className="text-sm font-bold text-slate-900 dark:text-white">{amendment.timeToImprovement}</p>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -1584,7 +1592,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                         if (resultMode === 'simple') {
                                             return (
                                                 <div className="space-y-6 mt-8">
-                                                    <h3 className="text-lg font-black text-slate-900 text-center">
+                                                    <h3 className="text-lg font-black text-slate-900 dark:text-white text-center">
                                                         🌱 Cultures Recommandées pour votre sol
                                                     </h3>
                                                     
@@ -1597,7 +1605,9 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                             return (
                                                                 <div key={idx} 
                                                                     className={`relative overflow-hidden rounded-2xl cursor-pointer transition-all active:scale-95 ${
-                                                                        isTop ? 'bg-emerald-500 text-white shadow-lg' : 'bg-white border-2 border-slate-100'
+                                                                        isTop
+                                                                            ? 'bg-emerald-600 text-white shadow-lg'
+                                                                            : 'bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500'
                                                                     }`}
                                                                     onClick={() => {
                                                                         setCropId(cropObj.id);
@@ -1610,22 +1620,22 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                         </div>
                                                                         <div className="flex-1">
                                                                             <div className="flex items-center gap-2">
-                                                                                <h4 className={`font-black text-lg ${isTop ? 'text-white' : 'text-slate-900'}`}>
+                                                                                <h4 className={`font-black text-lg ${isTop ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                                                                                     {cropObj.name}
                                                                                 </h4>
                                                                                 {isTop && <span className="text-2xl">🏆</span>}
                                                                             </div>
-                                                                            <p className={`text-sm ${isTop ? 'text-emerald-100' : 'text-slate-500'}`}>
-                                                                                {isTop ? 'Meilleur choix pour votre terrain' : 'Bon adapté à votre sol'}
+                                                                            <p className={`text-sm ${isTop ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'}`}>
+                                                                                {isTop ? 'Meilleur choix pour votre terrain' : 'Bien adapté à votre sol'}
                                                                             </p>
                                                                         </div>
-                                                                        <div className={`text-right ${isTop ? 'text-white' : 'text-slate-700'}`}>
+                                                                        <div className={`text-right ${isTop ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
                                                                             <div className="text-2xl font-black">{rec.score}%</div>
-                                                                            <div className="text-xs opacity-70">adaptation</div>
+                                                                            <div className="text-xs opacity-80">adaptation</div>
                                                                         </div>
                                                                     </div>
                                                                     {/* Barre de score visuelle simplifiée */}
-                                                                    <div className={`h-1.5 w-full ${isTop ? 'bg-emerald-600' : 'bg-slate-100'}`}>
+                                                                    <div className={`h-1.5 w-full ${isTop ? 'bg-emerald-700' : 'bg-slate-100 dark:bg-slate-800'}`}>
                                                                         <div className={`h-full ${isTop ? 'bg-white' : 'bg-emerald-500'}`} style={{width: `${rec.score}%`}} />
                                                                     </div>
                                                                 </div>
@@ -1635,15 +1645,15 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
 
                                                     {/* AUTRES OPTIONS - EN GRID COMPACT */}
                                                     {granularRecs.length > 3 && (
-                                                        <div className="pt-4 border-t border-slate-200">
-                                                            <p className="text-sm font-bold text-slate-500 mb-3">Autres options possibles :</p>
+                                                        <div className="pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                            <p className="text-sm font-bold text-slate-600 dark:text-slate-300 mb-3">Autres options possibles :</p>
                                                             <div className="grid grid-cols-2 gap-3">
                                                                 {granularRecs.slice(3, 7).map((rec, idx) => {
                                                                     const cropObj = allCrops.find(c => c.id === rec.cropId);
                                                                     if (!cropObj) return null;
                                                                     return (
                                                                         <div key={idx} 
-                                                                            className="bg-slate-50 rounded-xl p-3 cursor-pointer hover:bg-emerald-50 transition-colors"
+                                                                            className="bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
                                                                             onClick={() => {
                                                                                 setCropId(cropObj.id);
                                                                                 refinementRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1652,8 +1662,8 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                             <div className="flex items-center gap-2">
                                                                                 <img src={cropObj.image} alt={cropObj.name} className="w-8 h-8 rounded-lg object-cover" />
                                                                                 <div>
-                                                                                    <p className="font-bold text-sm text-slate-900">{cropObj.name}</p>
-                                                                                    <p className="text-xs text-emerald-600 font-bold">{rec.score}%</p>
+                                                                                    <p className="font-bold text-sm text-slate-900 dark:text-white">{cropObj.name}</p>
+                                                                                    <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">{rec.score}%</p>
                                                                                 </div>
                                                                             </div>
                                                                         </div>
@@ -1706,7 +1716,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                 {/* SCORE OPTIMAL (85-100%) */}
                                                 {optimal.length > 0 && (
                                                     <div className="space-y-4">
-                                                        <h3 className="text-sm font-black text-emerald-700 uppercase tracking-widest flex items-center gap-2">
+                                                        <h3 className="text-sm font-black text-emerald-700 dark:text-emerald-400 uppercase tracking-widest flex items-center gap-2">
                                                             <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
                                                             Excellente Adaptation (85-100%)
                                                         </h3>
@@ -1715,7 +1725,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                 const cropObj = allCrops.find(c => c.id === rec.cropId);
                                                                 if (!cropObj) return null;
                                                                 return (
-                                                                    <div key={idx} className="bg-white p-4 rounded-xl border-2 border-emerald-100 hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer group"
+                                                                    <div key={idx} className="bg-white dark:bg-slate-900 p-4 rounded-xl border-2 border-emerald-200 dark:border-emerald-800/60 hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer group"
                                                                         onClick={() => {
                                                                             setCropId(cropObj.id);
                                                                             refinementRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1725,10 +1735,10 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                             <img src={cropObj.image} alt={cropObj.name} className="w-12 h-12 rounded-lg object-cover" />
                                                                             <div className="flex-1">
                                                                                 <div className="flex items-center justify-between">
-                                                                                    <p className="font-bold text-slate-900 group-hover:text-emerald-700">{cropObj.name}</p>
-                                                                                    <span className="text-sm font-black text-emerald-600 bg-emerald-50 px-2 py-1 rounded-lg">{rec.score}%</span>
+                                                                                    <p className="font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400">{cropObj.name}</p>
+                                                                                    <span className="text-sm font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-1 rounded-lg">{rec.score}%</span>
                                                                                 </div>
-                                                                                <div className="w-full bg-slate-100 rounded-full h-2 mt-2">
+                                                                                <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 mt-2">
                                                                                     <div className="bg-emerald-500 h-2 rounded-full transition-all" style={{width: `${rec.score}%`}} />
                                                                                 </div>
                                                                             </div>
@@ -1743,7 +1753,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                 {/* BON ADAPTATION (65-84%) */}
                                                 {good.length > 0 && (
                                                     <div className="space-y-4">
-                                                        <h3 className="text-sm font-black text-blue-700 uppercase tracking-widest flex items-center gap-2">
+                                                        <h3 className="text-sm font-black text-blue-700 dark:text-blue-400 uppercase tracking-widest flex items-center gap-2">
                                                             <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
                                                             Bon Potentiel (65-84%)
                                                         </h3>
@@ -1752,7 +1762,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                 const cropObj = allCrops.find(c => c.id === rec.cropId);
                                                                 if (!cropObj) return null;
                                                                 return (
-                                                                    <div key={idx} className="bg-white p-4 rounded-xl border border-slate-100 hover:border-blue-500 hover:shadow-md transition-all cursor-pointer group"
+                                                                    <div key={idx} className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:shadow-md transition-all cursor-pointer group"
                                                                         onClick={() => {
                                                                             setCropId(cropObj.id);
                                                                             refinementRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1762,10 +1772,10 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                             <img src={cropObj.image} alt={cropObj.name} className="w-12 h-12 rounded-lg object-cover" />
                                                                             <div className="flex-1">
                                                                                 <div className="flex items-center justify-between">
-                                                                                    <p className="font-bold text-slate-900 group-hover:text-blue-700">{cropObj.name}</p>
-                                                                                    <span className="text-sm font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">{rec.score}%</span>
+                                                                                    <p className="font-bold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400">{cropObj.name}</p>
+                                                                                    <span className="text-sm font-black text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2 py-1 rounded-lg">{rec.score}%</span>
                                                                                 </div>
-                                                                                <div className="w-full bg-slate-100 rounded-full h-2 mt-2">
+                                                                                <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 mt-2">
                                                                                     <div className="bg-blue-500 h-2 rounded-full transition-all" style={{width: `${rec.score}%`}} />
                                                                                 </div>
                                                                             </div>
@@ -1780,7 +1790,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                 {/* TOLERABLE (40-64%) */}
                                                 {tolerable.length > 0 && (
                                                     <div className="space-y-4">
-                                                        <h3 className="text-sm font-black text-amber-700 uppercase tracking-widest flex items-center gap-2">
+                                                        <h3 className="text-sm font-black text-amber-700 dark:text-amber-400 uppercase tracking-widest flex items-center gap-2">
                                                             <div className="w-2 h-2 bg-amber-500 rounded-full"></div>
                                                             Tolérable avec Aménagements (40-64%)
                                                         </h3>
@@ -1789,7 +1799,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                 const cropObj = allCrops.find(c => c.id === rec.cropId);
                                                                 if (!cropObj) return null;
                                                                 return (
-                                                                    <div key={idx} className="bg-white p-4 rounded-xl border border-slate-100 hover:border-amber-500 hover:shadow-md transition-all cursor-pointer group"
+                                                                    <div key={idx} className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 hover:shadow-md transition-all cursor-pointer group"
                                                                         onClick={() => {
                                                                             setCropId(cropObj.id);
                                                                             refinementRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1799,10 +1809,10 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                             <img src={cropObj.image} alt={cropObj.name} className="w-12 h-12 rounded-lg object-cover" />
                                                                             <div className="flex-1">
                                                                                 <div className="flex items-center justify-between">
-                                                                                    <p className="font-bold text-slate-900 group-hover:text-amber-700">{cropObj.name}</p>
-                                                                                    <span className="text-sm font-black text-amber-600 bg-amber-50 px-2 py-1 rounded-lg">{rec.score}%</span>
+                                                                                    <p className="font-bold text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-400">{cropObj.name}</p>
+                                                                                    <span className="text-sm font-black text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-1 rounded-lg">{rec.score}%</span>
                                                                                 </div>
-                                                                                <div className="w-full bg-slate-100 rounded-full h-2 mt-2">
+                                                                                <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 mt-2">
                                                                                     <div className="bg-amber-500 h-2 rounded-full transition-all" style={{width: `${rec.score}%`}} />
                                                                                 </div>
                                                                             </div>
@@ -1811,7 +1821,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                                 );
                                                             })}
                                                         </div>
-                                                        <p className="text-xs text-slate-400 italic">
+                                                        <p className="text-xs text-slate-500 dark:text-slate-400 italic">
                                                             * Ces cultures nécessitent des aménagements spécifiques mais peuvent être viables avec investissement.
                                                         </p>
                                                     </div>
@@ -1822,9 +1832,22 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                 </>
                             )}
 
+                            {/* 2.3.5 PARCELLAGE, INTERCALAIRES LÉGUMINEUSES, COMPAGNES/CONCURRENTES & 3 SŒURS (AU BON MOMENT DANS LE PARCOURS) */}
+                            {!isLivestock && !isPisciculture && (
+                                <div className="mt-6">
+                                    <AgroecologyInsightsCard
+                                        cropId={cropId || undefined}
+                                        soilTexture={diagnosticData?.soil?.texture}
+                                        areaHa={parseFloat(area || '2') || 2}
+                                        country={country}
+                                        waterSource={waterSource}
+                                    />
+                                </div>
+                            )}
+
                             {/* 2.4 SITE ORGANIZATION (Refactored) */}
-                            <div ref={refinementRef} className="premium-card p-8 border-2 border-emerald-100 bg-white shadow-xl">
-                                <h3 className="text-lg font-black text-slate-900 uppercase tracking-widest flex items-center gap-2 mb-6">
+                            <div ref={refinementRef} className="premium-card p-8 border-2 border-emerald-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl">
+                                <h3 className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-widest flex items-center gap-2 mb-6">
                                     <span className="bg-emerald-600 text-white rounded-xl w-8 h-8 flex items-center justify-center text-sm shadow-lg">3</span>
                                     Organisation & Profil d'Investissement
                                 </h3>
@@ -1832,7 +1855,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                 <div className="space-y-8">
                                     {/* A. INVESTMENT STYLE (NEW) */}
                                     <div className="space-y-4">
-                                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                        <p className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                             Style d'Investissement
                                         </p>
                                         <div className="grid md:grid-cols-3 gap-3">
@@ -1844,12 +1867,12 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                 <button
                                                     key={i.id}
                                                     onClick={() => setInvestorProfile(i.id as any)}
-                                                    className={`p-4 rounded-2xl border-2 text-center transition-all flex flex-col items-center gap-2 ${investorProfile === i.id ? 'border-emerald-600 bg-emerald-50/50 shadow-md ring-4 ring-emerald-500/10' : 'border-slate-100 bg-slate-50 opacity-60'}`}
+                                                    className={`p-4 rounded-2xl border-2 text-center transition-all flex flex-col items-center gap-2 ${investorProfile === i.id ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-md ring-4 ring-emerald-500/10' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 opacity-75 hover:opacity-100'}`}
                                                 >
                                                     <span className="text-2xl">{i.icon}</span>
                                                     <div>
-                                                        <p className="text-[11px] font-black uppercase text-slate-900 leading-tight">{i.label}</p>
-                                                        <p className={`text-xs font-bold mt-1 ${i.cost === 'Élevé' ? 'text-red-600' : 'text-slate-500'}`}>Capacité: {i.cost}</p>
+                                                        <p className="text-[11px] font-black uppercase text-slate-900 dark:text-white leading-tight">{i.label}</p>
+                                                        <p className={`text-xs font-bold mt-1 ${i.cost === 'Élevé' ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>Capacité: {i.cost}</p>
                                                     </div>
                                                 </button>
                                             ))}
@@ -1859,11 +1882,35 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                             {investorProfile === 'standard' && "Équilibre recommandé : semences hybrides, forage, matériels semi-modernes."}
                                             {investorProfile === 'institutional' && "Haute performance : mécanisation, irrigation auto, sécurité 24/7 et surveillance."}
                                         </p>
+
+                                        {/* Mode Intensification : Semences Certifiées / Vitroplants (Programme National) */}
+                                        {(() => {
+                                            const seedPolicy = getPriorityCropPolicy(country, cropId);
+                                            return (
+                                                <label className="mt-3 flex items-start gap-3 p-4 rounded-2xl border-2 border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/20 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={useCertifiedSeeds}
+                                                        onChange={(e) => setUseCertifiedSeeds(e.target.checked)}
+                                                        className="mt-1 h-4 w-4 rounded accent-emerald-600"
+                                                    />
+                                                    <div className="text-xs space-y-0.5">
+                                                        <p className="font-black text-emerald-900 dark:text-emerald-200 uppercase tracking-wide">
+                                                            Mode Intensification · {seedPolicy?.certifiedSeedLabel || 'Semences Certifiées / Vitroplants'}
+                                                        </p>
+                                                        <p className="text-emerald-800/80 dark:text-emerald-300/80">
+                                                            Booste le rendement estimé de +{Math.round(((seedPolicy?.certifiedSeedYieldMultiplier ?? 1.32) - 1) * 100)} % (sans étendre la surface) pour un surcoût intrants de +{Math.round((seedPolicy?.certifiedSeedCostBonusRatio ?? 0.14) * 100)} %.
+                                                            {activePack && ` Aligné sur ${activePack.programShortBadge}.`}
+                                                        </p>
+                                                    </div>
+                                                </label>
+                                            );
+                                        })()}
                                     </div>
 
                                     {/* B. USER PROFILE */}
                                     <div className="space-y-4">
-                                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                        <p className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                             Profil de l'Exploitant
                                         </p>
                                         <div className="grid md:grid-cols-3 gap-4">
@@ -1875,12 +1922,12 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                 <button
                                                     key={p.id}
                                                     onClick={() => { setUserProfile(p.id as any); setSelectedEmploymentModel(null); }}
-                                                    className={`p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-4 ${userProfile === p.id ? 'border-emerald-600 bg-emerald-50/50 shadow-md ring-4 ring-emerald-500/10' : 'border-slate-100 bg-slate-50 opacity-60'}`}
+                                                    className={`p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-4 ${userProfile === p.id ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-md ring-4 ring-emerald-500/10' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 opacity-75 hover:opacity-100'}`}
                                                 >
                                                     <span className="text-3xl">{p.icon}</span>
                                                     <div>
-                                                        <p className="text-sm font-black uppercase tracking-tight text-slate-900">{p.label}</p>
-                                                        <p className="text-xs text-slate-500">{p.note}</p>
+                                                        <p className="text-sm font-black uppercase tracking-tight text-slate-900 dark:text-white">{p.label}</p>
+                                                        <p className="text-xs text-slate-500 dark:text-slate-400">{p.note}</p>
                                                     </div>
                                                 </button>
                                             ))}
@@ -1890,7 +1937,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                     {/* B. PRESENCE (IF INVESTOR) */}
                                     {userProfile === 'investor_absent' && (
                                         <div className="space-y-4 animate-fadeIn">
-                                            <p className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                            <p className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                                 Fréquence de vos visites
                                             </p>
                                             <div className="grid md:grid-cols-3 gap-3">
@@ -1902,10 +1949,10 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                     <button
                                                         key={v.id}
                                                         onClick={() => setOwnerPresence(v.id as any)}
-                                                        className={`p-3 rounded-xl border-2 text-center transition-all ${ownerPresence === v.id ? 'border-emerald-500 bg-white shadow-sm font-bold' : 'border-slate-100 bg-slate-50/50 opacity-60'}`}
+                                                        className={`p-3 rounded-xl border-2 text-center transition-all ${ownerPresence === v.id ? 'border-emerald-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm font-bold' : 'border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 opacity-75'}`}
                                                     >
                                                         <p className="text-[11px] uppercase tracking-tight">{v.label}</p>
-                                                        <p className="text-xs text-slate-400">{v.note}</p>
+                                                        <p className="text-xs text-slate-500 dark:text-slate-400">{v.note}</p>
                                                     </button>
                                                 ))}
                                             </div>
@@ -1915,7 +1962,7 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                     {/* C. EMPLOYMENT MODELS (IF INVESTOR) */}
                                     {userProfile === 'investor_absent' && (
                                         <div className="space-y-4 animate-slideUp">
-                                            <p className="text-xs font-black text-slate-400 uppercase tracking-widest">
+                                            <p className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">
                                                 Délégation & Surveillance
                                             </p>
                                             <div className="space-y-3">
@@ -1927,15 +1974,15 @@ const PremiumSimulator = ({ initialData }: { initialData?: any }) => {
                                                     <button
                                                         key={m.id}
                                                         onClick={() => setSelectedEmploymentModel(m.id)}
-                                                        className={`w-full p-4 rounded-xl border-2 text-left transition-all flex items-center gap-4 ${selectedEmploymentModel === m.id ? 'border-blue-600 bg-blue-50/30 shadow-lg ring-4 ring-blue-500/10' : 'border-slate-100 bg-slate-50 opacity-70'}`}
+                                                        className={`w-full p-4 rounded-xl border-2 text-left transition-all flex items-center gap-4 ${selectedEmploymentModel === m.id ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/35 shadow-lg ring-4 ring-blue-500/10' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 opacity-80 hover:opacity-100'}`}
                                                     >
                                                         <span className="text-2xl">{m.icon}</span>
                                                         <div className="flex-1">
                                                             <div className="flex justify-between items-center mb-1">
-                                                                <p className="text-sm font-black uppercase text-slate-900">{m.label}</p>
+                                                                <p className="text-sm font-black uppercase text-slate-900 dark:text-white">{m.label}</p>
                                                                 {selectedEmploymentModel === m.id && <span className="bg-blue-600 text-white text-xs font-black px-2 py-0.5 rounded-full uppercase">Sélectionné</span>}
                                                             </div>
-                                                            <p className="text-xs text-slate-600 font-medium leading-tight">{m.desc}</p>
+                                                            <p className="text-xs text-slate-600 dark:text-slate-300 font-medium leading-tight">{m.desc}</p>
                                                         </div>
                                                     </button>
                                                 ))}

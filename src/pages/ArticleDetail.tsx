@@ -18,11 +18,11 @@ import {
   Lock as LockIcon,
   Share2,
   Sprout,
+  Type,
 } from 'lucide-react';
 import { articleService, Article } from '../services/articleService';
 import { useAuth } from '../context/AuthContext';
 import WatermarkedContent from '../components/articles/WatermarkedContent';
-import ArticleCard from '../components/articles/ArticleCard';
 import { accessBadgeLabel, getEvidenceMeta, hasArticleAccess } from '../utils/articleAccess';
 
 type ArticleMeta = Omit<Article, 'content'>;
@@ -55,6 +55,7 @@ const ArticleDetail: React.FC = () => {
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [fontSize, setFontSize] = useState<'normal' | 'large'>('normal');
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // 1. Catalogue (métadonnées) : nécessaire pour l'en-tête, les liens précédent/suivant et les articles liés
@@ -164,9 +165,10 @@ const ArticleDetail: React.FC = () => {
     };
   }, [html]);
 
-  const { prev, next } = useMemo(() => {
+  const { prev, next, currentIndex } = useMemo(() => {
     const index = articles.findIndex((a) => a.id === id);
     return {
+      currentIndex: index,
       prev: index > 0 ? articles[index - 1] : null,
       next: index >= 0 && index < articles.length - 1 ? articles[index + 1] : null,
     };
@@ -268,11 +270,49 @@ const ArticleDetail: React.FC = () => {
         </div>
       )}
 
+      {/* Barre de lecture individuelle sticky (sans distraction) */}
+      <div className="sticky top-[72px] z-30 mb-6 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-y border-slate-200/80 dark:border-slate-800 -mx-4 px-4 py-2.5">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              to="/articles"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs font-black text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Guides
+            </Link>
+            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+              {currentIndex >= 0 ? `Dossier ${currentIndex + 1}/${articles.length} · ` : ''}
+              {article.title}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setFontSize((f) => (f === 'normal' ? 'large' : 'normal'))}
+              title="Ajuster la taille du texte"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:border-emerald-500 transition-colors"
+            >
+              <Type className="h-3.5 w-3.5" />
+              {fontSize === 'normal' ? 'A+' : 'A-'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:border-emerald-500 transition-colors"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Share2 className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{copied ? 'Copié' : 'Partager'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div className="max-w-6xl mx-auto">
         {/* Fil d'Ariane */}
-        <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 pt-2 mb-6">
+        <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 mb-5">
           <Link to="/articles" className="inline-flex items-center gap-1.5 hover:text-emerald-600 transition-colors">
-            <ArrowLeft className="h-3.5 w-3.5" /> Hub Knowledge
+            Hub Knowledge
           </Link>
           <ChevronRight className="h-3.5 w-3.5 opacity-50" />
           <span className="truncate text-slate-400">{article.categories[0]}</span>
@@ -396,7 +436,7 @@ const ArticleDetail: React.FC = () => {
                 <WatermarkedContent isSensitive={article.access_level === 'premium'}>
                   <div
                     ref={bodyRef}
-                    className="article-body prose prose-slate md:prose-lg dark:prose-invert prose-headings:font-black prose-a:text-emerald-600 dark:prose-a:text-emerald-400 max-w-none"
+                    className={`article-body prose prose-slate ${fontSize === 'large' ? 'prose-lg md:prose-xl' : 'md:prose-lg'} dark:prose-invert prose-headings:font-black prose-a:text-emerald-600 dark:prose-a:text-emerald-400 max-w-none`}
                     dangerouslySetInnerHTML={{ __html: html }}
                   />
                 </WatermarkedContent>
@@ -433,50 +473,71 @@ const ArticleDetail: React.FC = () => {
           </main>
         </div>
 
-        {/* Précédent / suivant */}
-        {(prev || next) && (
-          <nav aria-label="Dossiers voisins" className="mt-16 grid sm:grid-cols-2 gap-4">
-            {prev ? (
-              <Link
-                to={`/articles/${prev.id}`}
-                className="group p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition-colors"
-              >
-                <span className="text-[11px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
-                  <ArrowLeft className="h-3.5 w-3.5" /> Précédent
-                </span>
-                <span className="mt-1 block font-bold text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-emerald-700">
-                  {prev.title}
-                </span>
-              </Link>
-            ) : (
-              <span />
-            )}
-            {next && (
-              <Link
-                to={`/articles/${next.id}`}
-                className="group p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition-colors text-right"
-              >
-                <span className="text-[11px] font-black uppercase tracking-widest text-slate-400 flex items-center justify-end gap-1">
-                  Suivant <ArrowRight className="h-3.5 w-3.5" />
-                </span>
-                <span className="mt-1 block font-bold text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-emerald-700">
-                  {next.title}
-                </span>
-              </Link>
-            )}
-          </nav>
-        )}
+        {/* Navigation individuelle sobre : Précédent · Bibliothèque · Suivant */}
+        <nav aria-label="Navigation des dossiers" className="mt-14 pt-8 border-t border-slate-200 dark:border-slate-800 grid sm:grid-cols-3 gap-4 items-stretch">
+          {prev ? (
+            <Link
+              to={`/articles/${prev.id}`}
+              className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition-colors"
+            >
+              <span className="text-[11px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
+                <ArrowLeft className="h-3.5 w-3.5" /> Dossier précédent
+              </span>
+              <span className="mt-1 block text-sm font-bold text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
+                {prev.title}
+              </span>
+            </Link>
+          ) : (
+            <span />
+          )}
 
-        {/* À lire aussi */}
+          <Link
+            to="/articles"
+            className="flex flex-col items-center justify-center p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
+          >
+            <BookOpen className="h-5 w-5 mb-1.5 text-emerald-600" />
+            Retour à la bibliothèque
+          </Link>
+
+          {next ? (
+            <Link
+              to={`/articles/${next.id}`}
+              className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition-colors text-right"
+            >
+              <span className="text-[11px] font-black uppercase tracking-widest text-slate-400 flex items-center justify-end gap-1">
+                Dossier suivant <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+              <span className="mt-1 block text-sm font-bold text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
+                {next.title}
+              </span>
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+
+        {/* Suggestions compactes 1 ligne (sans empilement de grosses cartes) */}
         {related.length > 0 && (
-          <section className="mt-16 space-y-6">
-            <div className="flex items-center gap-4">
-              <h2 className="text-xs font-black text-slate-400 uppercase tracking-[0.25em]">À lire aussi</h2>
-              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-            </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <section className="mt-10 bg-slate-50 dark:bg-slate-900/60 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 space-y-3">
+            <h2 className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">
+              Poursuivre sur le même thème
+            </h2>
+            <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
               {related.map((a) => (
-                <ArticleCard key={a.id} article={a} locked={!hasArticleAccess(a, user)} />
+                <Link
+                  key={a.id}
+                  to={`/articles/${a.id}`}
+                  className="py-2.5 flex items-center justify-between gap-3 group"
+                >
+                  <span className="text-sm font-bold text-slate-800 dark:text-slate-200 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
+                    {a.title}
+                  </span>
+                  <span className="text-xs text-slate-400 font-semibold shrink-0 inline-flex items-center gap-1.5">
+                    {!hasArticleAccess(a, user) && <LockIcon className="h-3 w-3 text-amber-500" />}
+                    {a.read_time}
+                    <ArrowRight className="h-3.5 w-3.5 text-emerald-500 group-hover:translate-x-1 transition-transform" />
+                  </span>
+                </Link>
               ))}
             </div>
           </section>

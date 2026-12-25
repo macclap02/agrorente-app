@@ -9,6 +9,9 @@ import { crops as allCrops } from '../data/crops';
 import { simulateProfitability } from './calculationService';
 import { getMarketSignalsForCountry } from './marketIntelligenceService';
 import { isPerennialCrop } from './portfolioRecommenderService';
+import { analyzeSelectedCropsInteractions, LEGUME_CROP_IDS } from './agroecologyService';
+import { coproductsService } from './coproductsService';
+import type { SoilType } from './cropSoilClimateMatcher';
 import type {
   CompartmentAuditResult,
   ConsolidatedAuditResult,
@@ -42,9 +45,10 @@ export async function runConsolidatedMultiCropAudit(params: {
   totalAreaHa: number;
   compartments: ParcelCompartment[];
   gps?: string;
+  soilTexture?: SoilType;
   investorProfile?: 'low_cost' | 'standard' | 'institutional';
 }): Promise<ConsolidatedAuditResult> {
-  const { country, totalAreaHa, compartments, gps, investorProfile = 'standard' } = params;
+  const { country, totalAreaHa, compartments, gps, soilTexture = 'limoneux', investorProfile = 'standard' } = params;
   const allCropIds = Array.from(
     new Set(
       compartments.flatMap((c) => [c.cropId, c.successionCropId, c.intercropId].filter(Boolean) as string[])
@@ -209,11 +213,16 @@ export async function runConsolidatedMultiCropAudit(params: {
   }
   const consolidatedCapexFcfa = Math.max(0, rawCapexFcfa - sharedInfrastructureSavingsFcfa);
 
-  // Synergies élevage / pisciculture / légumineuses
+  // Synergies élevage / pisciculture / légumineuses / agroforesterie / 3 sœurs
   const hasFish = compartments.some((c) => c.kind === 'pisciculture');
   const hasLivestock = compartments.some((c) => c.kind === 'livestock');
   const hasVeg = compartments.some((c) => c.kind === 'crop' && !isPerennialCrop(c.cropId));
-  const hasLegumeOrGrain = compartments.some((c) => ['mais', 'soja', 'niebe', 'arachide', 'riz'].includes(c.cropId));
+  const hasLegumeOrGrain = compartments.some((c) =>
+    ['mais', 'soja', 'niebe', 'arachide', 'pois_angole', 'pois_chiche', 'riz'].includes(c.cropId)
+  );
+  const hasLegumeIntercrop = compartments.some((c) => Boolean(c.intercropId && LEGUME_CROP_IDS.has(c.intercropId)));
+
+  const agroecologyReport = analyzeSelectedCropsInteractions(allCropIds, soilTexture);
 
   const synergyNotes: string[] = [];
   let synergyRate = 0;
@@ -229,16 +238,42 @@ export async function runConsolidatedMultiCropAudit(params: {
     synergyRate += 0.08;
     synergyNotes.push('Sons & tourteaux (maïs/soja/niébé) → formulation locale d’aliment (-15 % poste aliment)');
   }
-  if (compartments.some((c) => Boolean(c.intercropId))) {
-    synergyNotes.push('Culture intercalaire sous pérenne → couvre les charges dès l’année 1 et fixe l’azote');
+  if (hasLegumeIntercrop) {
+    synergyRate += 0.08;
+    synergyNotes.push(
+      `Agroforesterie Arbres + Légumineuse → fixe ~${Math.max(50, agroecologyReport.estimatedNitrogenKgHa)} kg N/ha, enrichit le sol (-25 à -35 % engrais azotés) et couvre les charges dès l’année 1`
+    );
+  } else if (compartments.some((c) => Boolean(c.intercropId))) {
+    synergyNotes.push('Culture intercalaire sous pérenne → couvre les charges dès l’année 1 (privilégiez une légumineuse pour fixer l’azote)');
   }
+  if (agroecologyReport.threeSisters.isComplete) {
+    synergyRate += 0.07;
+    synergyNotes.push(
+      'Dynamique des 3 Sœurs complète (Tuteur + Grimpante azote + Couvre-sol) → -30 % évaporation, désherbage naturel et autonomie azotée'
+    );
+  }
+  if (agroecologyReport.activeSynergies.length > 0) {
+    const topSyn = agroecologyReport.activeSynergies[0];
+    synergyNotes.push(`Association compagne active (${topSyn.cropAName} + ${topSyn.cropBName}) → ${topSyn.reason}`);
+  }
+
+  // Valorisations distillation / eau-de-vie (benchmark mondial) pour les cultures retenues
+  const distillationOpportunities = allCropIds
+    .flatMap((cid) => {
+      const cropName = allCrops.find((c) => c.id === cid)?.name || cid;
+      return coproductsService.getDistillationOptionsForCrop(cid).map((option) => ({
+        cropId: cid,
+        cropName,
+        option,
+      }));
+    });
 
   const consolidatedAnnualRevenueFcfa = lotResults.reduce((s, r) => s + r.effectiveAnnualRevenueFcfa, 0);
   const rawAnnualOpex = lotResults.reduce(
     (s, r) => s + (r.effectiveAnnualRevenueFcfa - r.effectiveAnnualProfitFcfa),
     0
   );
-  const synergyOpexSavingsFcfa = Math.round(rawAnnualOpex * Math.min(0.25, synergyRate));
+  const synergyOpexSavingsFcfa = Math.round(rawAnnualOpex * Math.min(0.28, synergyRate));
   const consolidatedAnnualOpexFcfa = Math.max(0, rawAnnualOpex - synergyOpexSavingsFcfa);
   const consolidatedAnnualProfitFcfa = consolidatedAnnualRevenueFcfa - consolidatedAnnualOpexFcfa;
   const consolidatedRoiPercent =
@@ -296,5 +331,7 @@ export async function runConsolidatedMultiCropAudit(params: {
     monthlyCashflow,
     isLiveMarketData,
     marketUpdatedAt,
+    agroecologyReport,
+    distillationOpportunities,
   };
 }

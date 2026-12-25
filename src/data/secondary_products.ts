@@ -66,6 +66,14 @@ export const secondaryProductsDatabase: Record<string, CropSecondaryProducts> = 
                         difficulty: 'medium'
                     },
                     {
+                        name: 'Eau-de-vie de pomme de cajou (type Feni — Inde)',
+                        yield: 0.09, // ~11 kg pommes -> 1 L eau-de-vie à 42% vol.
+                        price: 16000,
+                        unit: 'L',
+                        market: 'export',
+                        difficulty: 'medium'
+                    },
+                    {
                         name: 'Confiture',
                         yield: 0.5,
                         price: 2000,
@@ -232,6 +240,14 @@ export const secondaryProductsDatabase: Record<string, CropSecondaryProducts> = 
                         price: 500,
                         unit: 'kg',
                         market: 'export',
+                        difficulty: 'medium'
+                    },
+                    {
+                        name: 'Eau-de-vie de manioc (type Tiquira — Brésil) / Alcool neutre',
+                        yield: 0.16, // ~6 kg manioc -> 1 L eau-de-vie
+                        price: 9000,
+                        unit: 'L',
+                        market: 'regional',
                         difficulty: 'medium'
                     }
                 ],
@@ -577,6 +593,163 @@ export const secondaryProductsDatabase: Record<string, CropSecondaryProducts> = 
                         unit: 'kg',
                         market: 'regional',
                         difficulty: 'medium'
+                    },
+                    {
+                        name: 'Eau-de-vie / Brandy de mangue (Inde / Antilles)',
+                        yield: 0.075, // ~13 kg mangue -> 1 L
+                        price: 15000,
+                        unit: 'L',
+                        market: 'regional',
+                        difficulty: 'medium'
+                    }
+                ]
+            }
+        }
+    },
+
+    // 🍌 BANANE & PLANTAIN
+    banane: {
+        cropId: 'banane',
+        potentialIncrease: 55,
+        priority: 'high',
+        secondaryProducts: {
+            overripeFruit: {
+                name: 'Bananes mûres / écarts de triage',
+                ratio: 0.25,
+                wasteRatio: 0.75,
+                valueAddition: 180,
+                products: [
+                    {
+                        name: 'Eau-de-vie de banane (type Waragi — Ouganda / Kasiksi)',
+                        yield: 0.085,
+                        price: 12000,
+                        unit: 'L',
+                        market: 'regional',
+                        difficulty: 'medium'
+                    },
+                    {
+                        name: 'Banane séchée / Farine de plantain',
+                        yield: 0.25,
+                        price: 1500,
+                        unit: 'kg',
+                        market: 'local',
+                        difficulty: 'low'
+                    }
+                ]
+            }
+        }
+    },
+
+    // 🌾 SORGHO
+    sorgho: {
+        cropId: 'sorgho',
+        potentialIncrease: 70,
+        priority: 'high',
+        secondaryProducts: {
+            fermentedGrain: {
+                name: 'Grains valorisés en brasserie / distillerie',
+                ratio: 0.3,
+                wasteRatio: 0.2,
+                valueAddition: 250,
+                products: [
+                    {
+                        name: 'Eau-de-vie de sorgho (type Baijiu — Chine / Kaoliang — Taïwan)',
+                        yield: 0.35, // ~2.8 kg grain -> 1 L
+                        price: 11000,
+                        unit: 'L',
+                        market: 'export',
+                        difficulty: 'medium'
+                    },
+                    {
+                        name: 'Malt de sorgho sans gluten',
+                        yield: 0.8,
+                        price: 700,
+                        unit: 'kg',
+                        market: 'regional',
+                        difficulty: 'medium'
+                    }
+                ]
+            }
+        }
+    },
+
+    // 🍠 PATATE DOUCE
+    patate_douce: {
+        cropId: 'patate_douce',
+        potentialIncrease: 65,
+        priority: 'high',
+        secondaryProducts: {
+            tubersValorization: {
+                name: 'Tubercules déclassés & surplus',
+                ratio: 0.35,
+                wasteRatio: 0.6,
+                valueAddition: 220,
+                products: [
+                    {
+                        name: 'Eau-de-vie de patate douce (type Imo-Shochu — Japon)',
+                        yield: 0.22, // ~4.5 kg -> 1 L
+                        price: 12000,
+                        unit: 'L',
+                        market: 'export',
+                        difficulty: 'medium'
+                    },
+                    {
+                        name: 'Farine de patate douce sans gluten',
+                        yield: 0.28,
+                        price: 1200,
+                        unit: 'kg',
+                        market: 'regional',
+                        difficulty: 'medium'
+                    }
+                ]
+            }
+        }
+    },
+
+    // 🍫 CACAO (MUCILAGE)
+    cacao: {
+        cropId: 'cacao',
+        potentialIncrease: 30,
+        priority: 'high',
+        secondaryProducts: {
+            cocoaPulp: {
+                name: 'Jus de mucilage (pulpe fraîche à l’écabossage)',
+                ratio: 0.15,
+                wasteRatio: 0.95,
+                valueAddition: 300,
+                products: [
+                    {
+                        name: 'Eau-de-vie de pulpe de cacao (Brésil / Équateur / Côte d’Ivoire)',
+                        yield: 0.12,
+                        price: 22000,
+                        unit: 'L',
+                        market: 'export',
+                        difficulty: 'medium'
+                    }
+                ]
+            }
+        }
+    },
+
+    // 🎋 CANNE À SUCRE
+    canne_sucre: {
+        cropId: 'canne_sucre',
+        potentialIncrease: 180,
+        priority: 'critical',
+        secondaryProducts: {
+            caneJuice: {
+                name: 'Pur jus de canne (Vesou) & Mélasse',
+                ratio: 0.65,
+                wasteRatio: 0.2,
+                valueAddition: 320,
+                products: [
+                    {
+                        name: 'Rhum agricole / Cachaça (Antilles / Brésil / Haïti)',
+                        yield: 0.14,
+                        price: 14000,
+                        unit: 'L',
+                        market: 'export',
+                        difficulty: 'high'
                     }
                 ]
             }
@@ -593,6 +766,7 @@ const SECONDARY_CROP_ALIASES: Record<string, string> = {
     'tomate-contre-saison': 'tomate',
     'oignon-contre-saison': 'oignon',
     'patate-douce-orange': 'patate_douce',
+    banane_plantain: 'banane',
 };
 
 /**
