@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { canViewAnalyticalDetails } from '../../utils/premium';
+import { canViewAnalyticalDetails, canViewCropFinancials } from '../../utils/premium';
+import { getShowcaseCropMeta, isShowcaseCrop } from '../../data/freeCrops';
 import {
   Lock,
   Sprout,
@@ -22,6 +23,7 @@ import {
   Globe2,
   CheckCircle2,
   XCircle,
+  Gift,
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/currencyUtils';
 import { useFavorites } from '../../hooks/useFavorites';
@@ -281,7 +283,10 @@ const CATEGORY_LABELS: Record<string, string> = {
 const CropDetail = ({ crop }: CropDetailProps) => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const hasFinancialAccess = canViewAnalyticalDetails(user);
+  const isPremiumSubscriber = canViewAnalyticalDetails(user);
+  const isShowcase = isShowcaseCrop(crop?.id);
+  const showcaseMeta = useMemo(() => getShowcaseCropMeta(crop?.id), [crop?.id]);
+  const hasFinancialAccess = canViewCropFinancials(crop?.id, user);
   const isLivestock = crop?.category === 'livestock';
   const isPisciculture = crop?.category === 'pisciculture';
   const { isFavorite, toggleFavorite } = useFavorites();
@@ -351,6 +356,11 @@ const CropDetail = ({ crop }: CropDetailProps) => {
             {crop.isHighValue && (
               <span className="bg-amber-500 text-white px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1">
                 <Gem className="h-3 w-3" /> Forte Valeur
+              </span>
+            )}
+            {isShowcase && (
+              <span className="bg-teal-500 text-white px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1">
+                <Gift className="h-3 w-3" /> Démo Complète Gratuite
               </span>
             )}
           </div>
@@ -718,12 +728,35 @@ const CropDetail = ({ crop }: CropDetailProps) => {
             </BlurredSection>
           )}
 
-          {/* Analyse Financière (Réservée aux abonnés) */}
+          {/* Analyse Financière (Débloquée sur les 5 cultures vitrines ou dès le Pass Campagne) */}
           <BlurredSection
             title="Structure des Coûts & Projection 5 Ans"
             isLocked={!hasFinancialAccess}
-            subtitle="Débloquez la structure détaillée des coûts et les projections 5 ans avec un abonnement."
+            subtitle="Débloquez la structure détaillée des coûts et les projections 5 ans sur les 79 filières dès 2 000 FCFA (Pass Campagne)."
           >
+            {isShowcase && !isPremiumSubscriber && (
+              <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200 dark:border-emerald-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-xl bg-emerald-600 text-white shrink-0">
+                    <Gift className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                      Culture Vitrine offerte · {showcaseMeta?.badge || 'Démo Complète'}
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      Analyse CAPEX et projection 5 ans intégralement débloquées en démonstration. Débloquez les 74 autres filières et l’export PDF bancable dès le Pass Campagne.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/premium"
+                  className="shrink-0 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider text-center transition-colors"
+                >
+                  Voir les offres
+                </Link>
+              </div>
+            )}
             <div className="space-y-8 mt-2">
               {costBreakdown.length > 0 && (
                 <div>

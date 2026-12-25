@@ -6,12 +6,14 @@
  */
 
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Award,
   Building2,
   CheckCircle2,
   FileDown,
   Landmark,
+  Lock,
   MapPin,
   ShieldAlert,
   ShieldCheck,
@@ -20,6 +22,8 @@ import {
 import type { BusinessPlan } from '../../services/businessPlanService';
 import { formatCurrency } from '../../utils/currencyUtils';
 import { exportNationalFinancingPassportPDF } from '../../utils/fndaPassportPDF';
+import { useAuth } from '../../context/AuthContext';
+import { canExportNationalPassport } from '../../utils/premium';
 
 interface PublicFinancingCardProps {
   businessPlan: BusinessPlan;
@@ -30,7 +34,10 @@ export const PublicFinancingCard: React.FC<PublicFinancingCardProps> = ({
   businessPlan,
   location,
 }) => {
+  const { user } = useAuth();
+  const hasPassportAccess = canExportNationalPassport(user);
   const [exporting, setExporting] = useState(false);
+  const [showUpgradeNotice, setShowUpgradeNotice] = useState(false);
   const cmp = businessPlan.publicFinancingComparison;
   const ctx = businessPlan.countryPolicyContext;
 
@@ -39,6 +46,11 @@ export const PublicFinancingCard: React.FC<PublicFinancingCardProps> = ({
   const cur = businessPlan.currency;
 
   const handleExportPassport = () => {
+    if (!hasPassportAccess) {
+      setShowUpgradeNotice(true);
+      return;
+    }
+    setShowUpgradeNotice(false);
     setExporting(true);
     try {
       exportNationalFinancingPassportPDF(businessPlan, location);
@@ -83,12 +95,34 @@ export const PublicFinancingCard: React.FC<PublicFinancingCardProps> = ({
           type="button"
           onClick={handleExportPassport}
           disabled={exporting}
-          className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all shrink-0 disabled:opacity-60"
+          className={`px-5 py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-lg transition-all shrink-0 disabled:opacity-60 ${
+            hasPassportAccess
+              ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
+              : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-400/40'
+          }`}
         >
-          <FileDown className="h-4 w-4" />
-          {exporting ? 'Export en cours...' : `Passeport ${cmp.windowCode} (PDF)`}
+          {hasPassportAccess ? <FileDown className="h-4 w-4" /> : <Lock className="h-4 w-4 text-amber-300" />}
+          {exporting
+            ? 'Export en cours...'
+            : hasPassportAccess
+              ? `Passeport ${cmp.windowCode} (PDF)`
+              : `Passeport ${cmp.windowCode} (Premium)`}
         </button>
       </div>
+
+      {showUpgradeNotice && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+            Le Passeport Bancable {cmp.institution} ({cmp.windowCode}) prêt à déposer au guichet est débloqué dès le Pass Campagne (2 000 FCFA) et en illimité dans le Pack Exploitant.
+          </p>
+          <Link
+            to="/premium"
+            className="shrink-0 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider text-center"
+          >
+            Voir les offres
+          </Link>
+        </div>
+      )}
 
       {/* Comparatif Côte à Côte */}
       <div className="grid md:grid-cols-2 gap-6">

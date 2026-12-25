@@ -3,6 +3,7 @@ import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { CheckCircle, XCircle, Loader2, ArrowRight, Home } from 'lucide-react';
 import { paymentService, PLANS, PlanId } from '../services/paymentService';
 import { useAuth } from '../context/AuthContext';
+import { pb } from '../lib/pocketbase';
 
 type Status = 'processing' | 'success' | 'error';
 
@@ -18,33 +19,33 @@ const PaymentSuccess: React.FC = () => {
 
   // Détecter mode développement/simulation
   const isDev = searchParams.get('dev') === 'true';
-  const isMockOrder = orderId?.startsWith('MOCK-');
+  const isMockOrder = Boolean(orderId && (orderId.startsWith('MOCK-') || orderId.startsWith('POC-')));
 
   useEffect(() => {
     const activate = async () => {
-      if (!orderId || !planId || !user) {
+      const effectiveUser = user || pb.authStore.model;
+      if (!orderId || !planId || !effectiveUser) {
         setError('Paramètres de paiement invalides.');
         setStatus('error');
         return;
       }
 
       try {
-        // Mode simulation (pas besoin de PocketBase)
+        // Mode simulation / POC autonome
         if (isDev && isMockOrder) {
-          console.log('🧪 DEV MODE: Simulation activation abonnement');
-          await new Promise(r => setTimeout(r, 1000)); // Simulation 1s
+          await paymentService.activateSubscription(orderId, planId);
           setStatus('success');
-          setTimeout(() => navigate('/articles'), 4000);
+          setTimeout(() => navigate('/simulator'), 3500);
           return;
         }
 
         // Mode production - activation réelle
         await paymentService.activateSubscription(orderId, planId);
         setStatus('success');
-        setTimeout(() => navigate('/articles'), 3000);
-      } catch (err: any) {
+        setTimeout(() => navigate('/simulator'), 3000);
+      } catch (err: unknown) {
         console.error('Activation error:', err);
-        setError(err.message || "Une erreur s'est produite lors de l'activation.");
+        setError(err instanceof Error ? err.message : "Une erreur s'est produite lors de l'activation.");
         setStatus('error');
       }
     };

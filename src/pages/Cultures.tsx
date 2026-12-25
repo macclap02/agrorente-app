@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Info, ArrowRight, Search, Heart, X } from 'lucide-react';
+import { Info, ArrowRight, Search, Heart, X, Gift } from 'lucide-react';
 import { pb, isPocketBaseConfigured } from '../lib/pocketbase';
 import CropDetail from '../components/crops/CropDetail';
 import { pathCrop } from '../utils/paths';
 import { useFavorites } from '../hooks/useFavorites';
 import { crops as localCrops } from '../data/crops';
+import { FREE_CROPS, isShowcaseCrop } from '../data/freeCrops';
 import { getCropImageUrl } from '../data/cropImages';
 import { resolveAssetUrl } from '../utils/assetsUrl';
 import { Helmet } from 'react-helmet-async';
@@ -245,6 +246,7 @@ const Cultures = () => {
   const { activePack } = useCountryPack();
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [onlyPriority, setOnlyPriority] = useState(false);
+  const [onlyShowcase, setOnlyShowcase] = useState(false);
   const [q, setQ] = useState('');
   const [tri, setTri] = useState<'priority' | 'alpha' | 'cycle_asc' | 'cycle_desc'>('priority');
   const navigate = useNavigate();
@@ -272,6 +274,10 @@ const Cultures = () => {
       arr = arr.filter((crop) => Boolean(getPriorityCropPolicy(activePack, crop.id)));
     }
 
+    if (onlyShowcase) {
+      arr = arr.filter((crop) => isShowcaseCrop(crop.id));
+    }
+
     if (selectedCategory !== 'all') {
       arr = arr.filter((crop) => getCropCategory(crop) === selectedCategory);
     }
@@ -288,7 +294,7 @@ const Cultures = () => {
       default:
         return [...arr].sort((a, b) => (a.name || a.id || '').localeCompare(b.name || b.id || '', 'fr'));
     }
-  }, [crops, q, tri, selectedCategory, onlyPriority, activePack]);
+  }, [crops, q, tri, selectedCategory, onlyPriority, onlyShowcase, activePack]);
 
   return (
     <div className="space-y-10 pb-20">
@@ -356,6 +362,18 @@ const Cultures = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setOnlyShowcase((v) => !v)}
+            className={`px-4 py-2.5 rounded-xl font-black text-sm transition-all flex items-center gap-2 border ${
+              onlyShowcase
+                ? 'bg-teal-600 text-white border-teal-600 shadow-lg shadow-teal-200 dark:shadow-none'
+                : 'bg-teal-50 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800 hover:bg-teal-100'
+            }`}
+          >
+            <Gift className="h-4 w-4" />
+            <span>{FREE_CROPS.length} Démos Complètes</span>
+          </button>
           {activePack && (
             <button
               type="button"
@@ -398,6 +416,8 @@ const Cultures = () => {
             onClick={() => {
               setQ('');
               setSelectedCategory('all');
+              setOnlyPriority(false);
+              setOnlyShowcase(false);
             }}
             className="mt-4 text-emerald-600 dark:text-emerald-400 font-bold underline"
           >
@@ -410,6 +430,7 @@ const Cultures = () => {
             const catBadge = getCategoryBadgeLabel(crop);
             const cropBadges = getCropBadges(crop);
             const priorityPolicy = activePack ? getPriorityCropPolicy(activePack, crop.id) : null;
+            const showcase = isShowcaseCrop(crop.id);
             const imgSrc = resolveAssetUrl(crop.image_url || crop.image || getCropImageUrl(crop.id));
 
             return (
@@ -442,11 +463,18 @@ const Cultures = () => {
                     }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
-                  {priorityPolicy && activePack && (
-                    <div className="absolute top-3 left-3 z-10">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[10px] font-black uppercase tracking-wider shadow-md backdrop-blur-sm">
-                        {activePack.flagEmoji} {priorityPolicy.badgeLabel}
-                      </span>
+                  {(priorityPolicy || showcase) && (
+                    <div className="absolute top-3 left-3 z-10 flex flex-col items-start gap-1.5">
+                      {showcase && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-teal-600/95 text-white text-[10px] font-black uppercase tracking-wider shadow-md backdrop-blur-sm">
+                          <Gift className="h-3 w-3" /> Démo Complète
+                        </span>
+                      )}
+                      {priorityPolicy && activePack && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[10px] font-black uppercase tracking-wider shadow-md backdrop-blur-sm">
+                          {activePack.flagEmoji} {priorityPolicy.badgeLabel}
+                        </span>
+                      )}
                     </div>
                   )}
                   <div className="absolute top-3 right-3">
@@ -529,9 +557,11 @@ const Cultures = () => {
             <Info className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-emerald-950 dark:text-emerald-100 font-bold">Passez de la fiche au Business Plan chiffré</p>
+            <p className="text-emerald-950 dark:text-emerald-100 font-bold">
+              5 Cultures Vitrines en démo financière complète + {crops.length} fiches gratuites
+            </p>
             <p className="text-emerald-800 dark:text-emerald-300 text-sm">
-              Toutes les fiches agronomiques sont ouvertes. Débloquez l'Audit Expert pour obtenir vos projections 5 ans et votre dossier PDF bancable.
+              Explorez Ananas, Maïs, Tomate contre-saison, Anacarde et Poisson-Chat avec CAPEX et projection 5 ans débloqués. Passez au Pass Campagne (2 000 FCFA) ou Pack Exploitant pour débloquer les {Math.max(0, crops.length - FREE_CROPS.length)} autres filières et l’export PDF bancable.
             </p>
           </div>
         </div>

@@ -24,7 +24,7 @@ export const pb = new PocketBase(pbUrl);
 pb.autoCancellation(false);
 
 // Helper pour formater les URLs d'images/fichiers PocketBase
-export const getFileUrl = (record: any, fileName: string) => {
+export const getFileUrl = (record: Record<string, unknown>, fileName: string) => {
   if (!fileName || !isPocketBaseConfigured) return '';
   return pb.files.getUrl(record, fileName);
 };
@@ -32,28 +32,42 @@ export const getFileUrl = (record: any, fileName: string) => {
 // ─── Stockage autonome POC (localStorage) ─────────────────────────────────────
 const POC_PREFIX = 'agrorente_poc_';
 
+function getLocalStorage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+    const g = globalThis as unknown as { localStorage?: Storage };
+    if (g.localStorage) return g.localStorage;
+  } catch {
+    // Restricted storage environment
+  }
+  return null;
+}
+
 export const pocStorage = {
   get<T>(key: string, fallback: T): T {
-    if (!isBrowser) return fallback;
+    const storage = getLocalStorage();
+    if (!storage) return fallback;
     try {
-      const raw = window.localStorage.getItem(`${POC_PREFIX}${key}`);
+      const raw = storage.getItem(`${POC_PREFIX}${key}`);
       return raw ? (JSON.parse(raw) as T) : fallback;
     } catch {
       return fallback;
     }
   },
   set<T>(key: string, value: T): void {
-    if (!isBrowser) return;
+    const storage = getLocalStorage();
+    if (!storage) return;
     try {
-      window.localStorage.setItem(`${POC_PREFIX}${key}`, JSON.stringify(value));
+      storage.setItem(`${POC_PREFIX}${key}`, JSON.stringify(value));
     } catch {
       // Ignore quota errors in restricted browsing modes
     }
   },
   remove(key: string): void {
-    if (!isBrowser) return;
+    const storage = getLocalStorage();
+    if (!storage) return;
     try {
-      window.localStorage.removeItem(`${POC_PREFIX}${key}`);
+      storage.removeItem(`${POC_PREFIX}${key}`);
     } catch {
       // Ignore
     }

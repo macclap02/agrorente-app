@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import type { SimResult } from '../../types/simulator';
 import { BusinessPlan, BusinessPlanService } from '../../services/businessPlanService';
 import ExecutiveSummary from './ExecutiveSummary';
 import { FinancialStatements } from './FinancialStatements';
 import { formatCurrency } from '../../utils/currencyUtils';
-import { FileDown, Loader2, AlertTriangle, TrendingUp, Shield, BookOpen } from 'lucide-react';
+import { FileDown, Loader2, AlertTriangle, TrendingUp, Shield, BookOpen, Lock, Crown, X } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { canExportExcel, canExportPDF } from '../../utils/premium';
 import {
     LineChart,
     Line,
@@ -17,7 +20,7 @@ import {
 import { generateBusinessPlanPDF } from '../../utils/businessPlanPDF';
 import { generateBusinessPlanExcel } from '../../utils/businessPlanExcel';
 import { crops } from '../../data/crops';
-import { Leaf, Sparkles } from 'lucide-react';
+import { Leaf } from 'lucide-react';
 import { MachineryBrokerageModal } from '../brokerage/MachineryBrokerageModal';
 import { ExpertConsultingReport } from './ExpertConsultingReport';
 import { PublicFinancingCard } from './PublicFinancingCard';
@@ -93,9 +96,13 @@ export const PremiumBusinessPlan: React.FC<BusinessPlanDashboardProps> = ({
     country,
     mode = 'detailed'
 }) => {
+    const { user } = useAuth();
+    const hasPdfAccess = canExportPDF(user);
+    const hasExcelAccess = canExportExcel(user);
     const [businessPlan, setBusinessPlan] = useState<BusinessPlan | null>(null);
     const [loading, setLoading] = useState(true);
     const [exporting, setExporting] = useState<'PDF' | 'EXCEL' | null>(null);
+    const [upgradePrompt, setUpgradePrompt] = useState<'PDF' | 'EXCEL' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isBrokerageModalOpen, setIsBrokerageModalOpen] = useState(false);
 
@@ -119,6 +126,16 @@ export const PremiumBusinessPlan: React.FC<BusinessPlanDashboardProps> = ({
     const handleExport = async (type: 'PDF' | 'EXCEL') => {
         if (!businessPlan) return;
 
+        if (type === 'PDF' && !hasPdfAccess) {
+            setUpgradePrompt('PDF');
+            return;
+        }
+        if (type === 'EXCEL' && !hasExcelAccess) {
+            setUpgradePrompt('EXCEL');
+            return;
+        }
+
+        setUpgradePrompt(null);
         setExporting(type);
         try {
             if (type === 'PDF') {
@@ -172,25 +189,71 @@ export const PremiumBusinessPlan: React.FC<BusinessPlanDashboardProps> = ({
                             Analyse agro-économique complète | {location} | {country}
                         </p>
                     </div>
-                    <div className="flex gap-3">
+                    <div className="flex flex-wrap gap-3">
                         <button
+                            type="button"
                             onClick={() => handleExport('PDF')}
                             disabled={exporting === 'PDF'}
-                            className="bg-white/20 backdrop-blur-sm hover:bg-white/30 px-6 py-3 rounded-xl font-bold text-sm uppercase tracking-widest flex items-center gap-2 transition-all disabled:opacity-50"
+                            className={`backdrop-blur-sm px-5 py-3 rounded-xl font-bold text-sm uppercase tracking-widest flex items-center gap-2 transition-all disabled:opacity-50 ${
+                                hasPdfAccess
+                                    ? 'bg-white/20 hover:bg-white/30 text-white'
+                                    : 'bg-slate-900/40 hover:bg-slate-900/60 text-amber-200 border border-amber-300/40'
+                            }`}
                         >
-                            <FileDown className="h-5 w-5" />
-                            {exporting === 'PDF' ? 'Génération...' : 'PDF'}
+                            {hasPdfAccess ? <FileDown className="h-5 w-5" /> : <Lock className="h-4 w-4 text-amber-300" />}
+                            {exporting === 'PDF' ? 'Génération...' : hasPdfAccess ? 'PDF Bancable' : 'PDF (Premium)'}
                         </button>
                         <button
+                            type="button"
                             onClick={() => handleExport('EXCEL')}
                             disabled={exporting === 'EXCEL'}
-                            className="bg-white/20 backdrop-blur-sm hover:bg-white/30 px-6 py-3 rounded-xl font-bold text-sm uppercase tracking-widest flex items-center gap-2 transition-all disabled:opacity-50"
+                            className={`backdrop-blur-sm px-5 py-3 rounded-xl font-bold text-sm uppercase tracking-widest flex items-center gap-2 transition-all disabled:opacity-50 ${
+                                hasExcelAccess
+                                    ? 'bg-white/20 hover:bg-white/30 text-white'
+                                    : 'bg-slate-900/40 hover:bg-slate-900/60 text-purple-200 border border-purple-300/40'
+                            }`}
                         >
-                            <FileDown className="h-5 w-5" />
-                            {exporting === 'EXCEL' ? 'Génération...' : 'EXCEL'}
+                            {hasExcelAccess ? <FileDown className="h-5 w-5" /> : <Lock className="h-4 w-4 text-purple-300" />}
+                            {exporting === 'EXCEL' ? 'Génération...' : hasExcelAccess ? 'Excel (7 onglets)' : 'Excel (Investisseur)'}
                         </button>
                     </div>
                 </div>
+
+                {upgradePrompt && (
+                    <div className="mt-5 p-4 rounded-2xl bg-slate-950/75 border border-white/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-3">
+                            <Crown className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+                            <div className="text-sm">
+                                <p className="font-black text-white">
+                                    {upgradePrompt === 'PDF'
+                                        ? 'Export Rapport PDF Bancable (9 sections) réservé aux abonnés'
+                                        : 'Export Classeur Excel Financier (7 onglets) réservé au Pack Investisseur'}
+                                </p>
+                                <p className="text-emerald-100/90 text-xs mt-1">
+                                    {upgradePrompt === 'PDF'
+                                        ? 'Téléchargez votre dossier bancable complet (compte de résultat 5 ans, trésorerie, amortissements, DSCR, TRI/VAN) dès le Pass Campagne (2 000 FCFA) ou en illimité avec le Pack Exploitant (9 900 FCFA/an).'
+                                        : 'Obtenez le modèle Excel éditable sur 7 onglets (Hypothèses, CAPEX, Amortissements, Compte de Résultat, Trésorerie, Scénarios, Ratios bancaires) avec le Pack Investisseur (49 000 FCFA/an).'}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <Link
+                                to="/premium"
+                                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider transition-colors"
+                            >
+                                Débloquer maintenant
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => setUpgradePrompt(null)}
+                                aria-label="Fermer l'alerte export"
+                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {mode === 'simple' ? (
@@ -427,7 +490,7 @@ export const PremiumBusinessPlan: React.FC<BusinessPlanDashboardProps> = ({
                                     <CartesianGrid strokeDasharray="3 3" />
                                     <XAxis dataKey="month" />
                                     <YAxis />
-                                    <Tooltip formatter={(value: any) => `${value} FCFA/kg`} />
+                                    <Tooltip formatter={(value: number | string) => `${value} FCFA/kg`} />
                                     <Line type="monotone" dataKey="price" stroke="#3b82f6" strokeWidth={2} />
                                 </LineChart>
                             </ResponsiveContainer>
